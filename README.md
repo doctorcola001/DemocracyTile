@@ -11,6 +11,10 @@
 
 ---
 
+##不想在release页下载？
+ -蓝奏云：https://wwaxz.lanzoul.com/idU884k2qnij密码:hj7b【便携版】
+ -https://wwaxz.lanzoul.com/iU8DA4k2qqed密码:gknd【安装版】
+
 ## 核心特性
 
 - **拖入收纳 · 关闭安全返还**
