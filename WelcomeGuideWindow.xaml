@@ -1,0 +1,164 @@
+<Window x:Class="DemocracyCT.WelcomeGuideWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="欢迎使用 DemocracyTile"
+        Width="456"
+        SizeToContent="Height"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen">
+
+    <Window.Resources>
+        <DrawingBrush x:Key="GuideHazardBrush" TileMode="Tile" Viewport="0,0,14,14" ViewportUnits="Absolute">
+            <DrawingBrush.Drawing>
+                <DrawingGroup>
+                    <GeometryDrawing Brush="#151920">
+                        <GeometryDrawing.Geometry>
+                            <RectangleGeometry Rect="0,0,14,14"/>
+                        </GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+                    <GeometryDrawing Brush="#FFE81F">
+                        <GeometryDrawing.Geometry>
+                            <PathGeometry Figures="M 0,14 L 7,14 L 14,7 L 14,0 Z M 0,7 L 7,0 L 0,0 Z"/>
+                        </GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+                </DrawingGroup>
+            </DrawingBrush.Drawing>
+        </DrawingBrush>
+
+        <Style x:Key="GuideCard" TargetType="Border">
+            <Setter Property="Background" Value="#B8181F2A"/>
+            <Setter Property="BorderBrush" Value="#3CFFE81F"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="2"/>
+            <Setter Property="Padding" Value="12,9"/>
+            <Setter Property="Margin" Value="0,0,0,8"/>
+        </Style>
+    </Window.Resources>
+
+    <Border Margin="8"
+            Background="#F40E1219"
+            BorderBrush="#FFE81F"
+            BorderThickness="1.5"
+            CornerRadius="2">
+        <Border.Effect>
+            <DropShadowEffect Color="#000000" BlurRadius="22" ShadowDepth="3" Opacity="0.82"/>
+        </Border.Effect>
+
+        <StackPanel>
+            <!-- 顶部黄黑警示条 -->
+            <Rectangle Height="5" Fill="{StaticResource GuideHazardBrush}"/>
+
+            <!-- 标题栏 -->
+            <Border Background="#181E27"
+                    BorderBrush="#44FFE81F"
+                    BorderThickness="0,0,0,1"
+                    Padding="16,12"
+                    MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                <StackPanel>
+                    <TextBlock Text="DEMOCRACYTILE // 民主磁贴 · 战略配备终端"
+                               Foreground="#FFE81F"
+                               FontWeight="Bold"
+                               FontSize="14"/>
+                    <TextBlock Text="给超级地球公民以及所有绝地潜兵准备的桌面磁贴，放入超级图标即可进行超级呼叫。&#x0a;在日常生活中也不要松懈训练——战略配备此次没有时间限制，超级驱逐舰不会离开战场，尽情倾泻火力！"
+                               Foreground="#D8E0EC"
+                               FontSize="11.5"
+                               TextWrapping="Wrap"
+                               LineHeight="17"
+                               Margin="0,5,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- 功能卡片 -->
+            <StackPanel Margin="14,12,14,4">
+                <Border Style="{StaticResource GuideCard}">
+                    <StackPanel>
+                        <TextBlock Text="1. 拖入收纳 · 关闭自动原位返还"
+                                   Foreground="#FFE81F"
+                                   FontWeight="Bold"
+                                   FontSize="12"/>
+                        <TextBlock Text="直接把桌面快捷方式拖入左上角磁贴，原图标会安全原地隐藏；关闭磁贴时自动恢复全部超级图标，不会丢失。"
+                                   Foreground="#D4DCE8"
+                                   FontSize="11.2"
+                                   TextWrapping="Wrap"
+                                   Margin="0,3,0,0"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource GuideCard}">
+                    <StackPanel>
+                        <TextBlock Text="2. 按住 Ctrl 搓球 · 松开 Ctrl 发射呼叫"
+                                   Foreground="#FFE81F"
+                                   FontWeight="Bold"
+                                   FontSize="12"/>
+                        <TextBlock Text="按住 Ctrl 后用方向键（或连搓 8 秒内 / 长按 Ctrl 0.22s / 点亮顶部 W 锁全局用 WASD）输入箭头序列；听见启动长音后松开 Ctrl 即可发射激光并拉起应用。"
+                                   Foreground="#D4DCE8"
+                                   FontSize="11.2"
+                                   TextWrapping="Wrap"
+                                   Margin="0,3,0,0"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource GuideCard}">
+                    <StackPanel>
+                        <TextBlock Text="3. 悬停齿轮自定义序列与战备冷却"
+                                   Foreground="#FFE81F"
+                                   FontWeight="Bold"
+                                   FontSize="12"/>
+                        <TextBlock Text="鼠标悬停在任意条目上，点击右侧浮现的 ⚙ 齿轮可自定义 1–8 键箭头序列，并可开启最长 5 分钟的战备冷却（含转圈倒计时与最后 3 秒提示音）。"
+                                   Foreground="#D4DCE8"
+                                   FontSize="11.2"
+                                   TextWrapping="Wrap"
+                                   Margin="0,3,0,0"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource GuideCard}">
+                    <StackPanel>
+                        <TextBlock Text="4. 滚动加分气泡 · 生涯计分板 · 鼠标穿透"
+                                   Foreground="#FFE81F"
+                                   FontWeight="Bold"
+                                   FontSize="12"/>
+                        <TextBlock Text="每次搓球成功会在屏幕中下方弹出滚动加分气泡；点标题栏 ★ 可查看生涯积分与军衔，点 ◎ 可开启鼠标穿透（右下角托盘图标可随时恢复）。"
+                                   Foreground="#D4DCE8"
+                                   FontSize="11.2"
+                                   TextWrapping="Wrap"
+                                   Margin="0,3,0,0"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- 底部确认区 -->
+            <Border Background="#141922"
+                    BorderBrush="#33FFE81F"
+                    BorderThickness="0,1,0,0"
+                    Padding="14,10">
+                <DockPanel>
+                    <CheckBox x:Name="DontShowAgainCheck"
+                              DockPanel.Dock="Left"
+                              Content="下次启动不再自动弹出"
+                              IsChecked="True"
+                              Foreground="#9AA6B8"
+                              FontSize="11"
+                              VerticalAlignment="Center"/>
+                    <Button DockPanel.Dock="Right"
+                            Content="了解，为了超级地球！"
+                            Background="#FFE81F"
+                            Foreground="#111418"
+                            BorderBrush="#FFE81F"
+                            BorderThickness="1"
+                            FontWeight="Bold"
+                            FontSize="12"
+                            Padding="16,6"
+                            Cursor="Hand"
+                            HorizontalAlignment="Right"
+                            Click="ConfirmBtn_Click"/>
+                </DockPanel>
+            </Border>
+        </StackPanel>
+    </Border>
+</Window>
