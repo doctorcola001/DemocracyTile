@@ -68,6 +68,9 @@ public sealed class StratagemRecord
     public bool UseHideMode { get; set; } = true;
     public int OriginalAttributes { get; set; }
     public int CooldownSeconds { get; set; }
+    public bool HasDesktopPosition { get; set; }
+    public int DesktopX { get; set; }
+    public int DesktopY { get; set; }
     public List<StratagemDirection> Sequence { get; set; } = new();
 }
 
@@ -91,6 +94,9 @@ public sealed class StratagemItemViewModel : INotifyPropertyChanged
     public string VaultFileName { get; }
     public bool UseHideMode { get; }
     public int OriginalAttributes { get; }
+    public bool HasDesktopPosition { get; }
+    public int DesktopX { get; }
+    public int DesktopY { get; }
 
     public int CooldownSeconds
     {
@@ -220,6 +226,9 @@ public sealed class StratagemItemViewModel : INotifyPropertyChanged
         VaultFileName = record.VaultFileName;
         UseHideMode = record.UseHideMode;
         OriginalAttributes = record.OriginalAttributes;
+        HasDesktopPosition = record.HasDesktopPosition;
+        DesktopX = record.DesktopX;
+        DesktopY = record.DesktopY;
         _cooldownSeconds = Math.Clamp(record.CooldownSeconds, 0, 300);
         Sequence = new List<StratagemDirection>(record.Sequence);
         _icon = icon;
@@ -424,6 +433,9 @@ public sealed class StratagemItemViewModel : INotifyPropertyChanged
         UseHideMode = UseHideMode,
         OriginalAttributes = OriginalAttributes,
         CooldownSeconds = CooldownSeconds,
+        HasDesktopPosition = HasDesktopPosition,
+        DesktopX = DesktopX,
+        DesktopY = DesktopY,
         Sequence = new List<StratagemDirection>(Sequence)
     };
 

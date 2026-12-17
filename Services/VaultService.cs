@@ -121,6 +121,9 @@ public sealed class VaultService
         string id = Guid.NewGuid().ToString("N");
         var sequence = SequenceGenerator.Generate(existingList.Select(r => (IReadOnlyList<StratagemDirection>)r.Sequence));
 
+        // 在隐藏/移动前先捕获该图标在 Windows 桌面上的原始像素坐标 (X, Y)
+        bool hasPos = DesktopIconPositionService.TryCapturePosition(fullSourcePath, out int deskX, out int deskY);
+
         // 方案 1（首选）：原地隐藏模式（设置 Hidden | System 属性，文件留在原位）
         try
         {
@@ -137,6 +140,9 @@ public sealed class VaultService
                 VaultFileName = string.Empty,
                 UseHideMode = true,
                 OriginalAttributes = (int)originalAttrs,
+                HasDesktopPosition = hasPos,
+                DesktopX = deskX,
+                DesktopY = deskY,
                 Sequence = sequence
             };
         }
@@ -173,6 +179,9 @@ public sealed class VaultService
             VaultFileName = safeVaultFileName,
             UseHideMode = false,
             OriginalAttributes = 0,
+            HasDesktopPosition = hasPos,
+            DesktopX = deskX,
+            DesktopY = deskY,
             Sequence = sequence
         };
     }
@@ -185,9 +194,10 @@ public sealed class VaultService
         }
     }
 
-    public bool RestoreRecord(StratagemRecord record, out string? errorMessage)
+    public bool RestoreRecord(StratagemRecord record, out string? errorMessage, bool restoreDesktopPosition = true)
     {
         errorMessage = null;
+        string? restoredFilePath = null;
 
         if (record.UseHideMode)
         {
@@ -208,7 +218,7 @@ public sealed class VaultService
 
                 File.SetAttributes(record.OriginalPath, targetAttrs);
                 NotifyShellChanged(record.OriginalPath);
-                return true;
+                restoredFilePath = record.OriginalPath;
             }
             catch (Exception ex)
             {
@@ -216,32 +226,54 @@ public sealed class VaultService
                 return false;
             }
         }
-
-        // Vault 回退模式的返还逻辑
-        string vaultPath = GetVaultFilePath(record.VaultFileName);
-        if (!File.Exists(vaultPath))
+        else
         {
-            return true;
+            // Vault 回退模式的返还逻辑
+            string vaultPath = GetVaultFilePath(record.VaultFileName);
+            if (!File.Exists(vaultPath))
+            {
+                return true;
+            }
+
+            if (TryMoveToDestination(vaultPath, record.OriginalPath, out string? actualPath, out string? firstError))
+            {
+                NotifyShellChanged(actualPath!);
+                restoredFilePath = actualPath;
+            }
+            else
+            {
+                // 若原目录为公用桌面等无写权限目录，自动无缝降级返还至当前用户的个人桌面
+                string userDesktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                string fallbackOriginal = Path.Combine(userDesktop, Path.GetFileName(record.OriginalPath));
+                if (!string.Equals(Path.GetDirectoryName(record.OriginalPath), userDesktop, StringComparison.OrdinalIgnoreCase) &&
+                    TryMoveToDestination(vaultPath, fallbackOriginal, out string? fallbackActual, out _))
+                {
+                    NotifyShellChanged(fallbackActual!);
+                    restoredFilePath = fallbackActual;
+                }
+                else
+                {
+                    errorMessage = $"返还 {record.DisplayName} 失败：{firstError}";
+                    return false;
+                }
+            }
         }
 
-        if (TryMoveToDestination(vaultPath, record.OriginalPath, out string? firstError))
+        if (restoreDesktopPosition && record.HasDesktopPosition && !string.IsNullOrEmpty(restoredFilePath))
         {
-            NotifyShellChanged(record.OriginalPath);
-            return true;
+            DesktopIconPositionService.TryRestorePosition(restoredFilePath, record.DesktopX, record.DesktopY);
         }
 
-        // 若原目录为公用桌面等无写权限目录，自动无缝降级返还至当前用户的个人桌面
-        string userDesktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-        string fallbackOriginal = Path.Combine(userDesktop, Path.GetFileName(record.OriginalPath));
-        if (!string.Equals(Path.GetDirectoryName(record.OriginalPath), userDesktop, StringComparison.OrdinalIgnoreCase) &&
-            TryMoveToDestination(vaultPath, fallbackOriginal, out _))
-        {
-            NotifyShellChanged(fallbackOriginal);
-            return true;
-        }
+        return true;
+    }
 
-        errorMessage = $"返还 {record.DisplayName} 失败：{firstError}";
-        return false;
+    public void RestoreDesktopPositionOnly(StratagemRecord record)
+    {
+        if (!record.HasDesktopPosition) return;
+        string path = File.Exists(record.OriginalPath)
+            ? record.OriginalPath
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Path.GetFileName(record.OriginalPath));
+        DesktopIconPositionService.TryRestorePosition(path, record.DesktopX, record.DesktopY);
     }
 
     public int RestoreAll(IEnumerable<StratagemRecord> currentRecords)
@@ -319,8 +351,9 @@ public sealed class VaultService
         }
     }
 
-    private static bool TryMoveToDestination(string vaultPath, string preferredPath, out string? errorMessage)
+    private static bool TryMoveToDestination(string vaultPath, string preferredPath, out string? actualPath, out string? errorMessage)
     {
+        actualPath = null;
         errorMessage = null;
         try
         {
@@ -332,6 +365,7 @@ public sealed class VaultService
             }
 
             MoveFileSafely(vaultPath, targetPath);
+            actualPath = targetPath;
             return true;
         }
         catch (Exception ex)

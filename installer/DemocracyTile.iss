@@ -2,7 +2,7 @@
 
 #define MyAppName "DemocracyTile"
 #define MyAppDisplayName "DemocracyTile (民主磁贴)"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "Super Earth Community"
 #define MyAppExeName "DemocracyTile.exe"
 
@@ -25,6 +25,8 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\{#MyAppExeName}
 SetupIconFile=..\Assets\DemocracyTile.ico
+UsePreviousAppDir=yes
+CloseApplications=yes
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"

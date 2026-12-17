@@ -913,8 +913,10 @@ public partial class MainWindow : Window
         dotTimer.Start();
 
         var remaining = new List<StratagemRecord>();
+        var restoredForPosition = new List<StratagemRecord>();
         await Task.Run(() =>
         {
+            // 第一阶段：先批量取消隐藏/归还文件，速度更快
             for (int idx = 0; idx < recordsSnapshot.Count; idx++)
             {
                 var rec = recordsSnapshot[idx];
@@ -923,9 +925,30 @@ public partial class MainWindow : Window
                     ClosingProgressText.Text = $"正在恢复 ({idx + 1}/{total})：{rec.DisplayName}";
                 });
 
-                if (!_vault.RestoreRecord(rec, out _))
+                if (_vault.RestoreRecord(rec, out _, restoreDesktopPosition: false))
+                {
+                    if (rec.HasDesktopPosition)
+                    {
+                        restoredForPosition.Add(rec);
+                    }
+                }
+                else
                 {
                     remaining.Add(rec);
+                }
+            }
+
+            // 第二阶段：待桌面刷新出图标后，统一精准放回原始像素坐标
+            if (restoredForPosition.Count > 0)
+            {
+                Dispatcher.Invoke(() =>
+                {
+                    ClosingProgressText.Text = $"正在将 {restoredForPosition.Count} 个图标精准归位...";
+                });
+
+                foreach (var rec in restoredForPosition)
+                {
+                    _vault.RestoreDesktopPositionOnly(rec);
                 }
             }
 
