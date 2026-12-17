@@ -24,6 +24,7 @@ DisableProgramGroupPage=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\{#MyAppExeName}
+SetupIconFile=..\Assets\DemocracyTile.ico
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"

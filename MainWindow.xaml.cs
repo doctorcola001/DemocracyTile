@@ -264,6 +264,23 @@ public partial class MainWindow : Window
 
     private static Icon CreateSuperEarthTrayIcon()
     {
+        try
+        {
+            string? exePath = Environment.ProcessPath;
+            if (!string.IsNullOrEmpty(exePath) && System.IO.File.Exists(exePath))
+            {
+                var extracted = System.Drawing.Icon.ExtractAssociatedIcon(exePath);
+                if (extracted != null)
+                {
+                    return extracted;
+                }
+            }
+        }
+        catch
+        {
+            // 提取失败时回退手绘图标
+        }
+
         using var bmp = new Bitmap(32, 32);
         using var g = Graphics.FromImage(bmp);
         g.Clear(System.Drawing.Color.FromArgb(18, 22, 28));

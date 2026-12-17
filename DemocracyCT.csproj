@@ -10,6 +10,7 @@
     <AssemblyName>DemocracyTile</AssemblyName>
     <RootNamespace>DemocracyCT</RootNamespace>
     <Version>1.0.0</Version>
+    <ApplicationIcon>Assets\DemocracyTile.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>

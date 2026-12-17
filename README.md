@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="Assets/DemocracyTile.png" width="112" alt="DemocracyTile Icon"/>
+</p>
+
 # DemocracyTile // 民主磁贴
 
 > **给超级地球公民以及所有绝地潜兵准备的桌面磁贴，放入超级图标即可进行超级呼叫。**
