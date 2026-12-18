@@ -934,7 +934,6 @@ public partial class MainWindow : Window
         bool pinned = _settings.Data.AlwaysOnTop || _isCtrlActive;
         if (Topmost == pinned) return;
         Topmost = pinned;
-        if (!pinned && !IsActive && IsVisible) WindowHelper.LowerWithoutActivation(this);
     }
 
     private void ShowDeployToast(string appName, int keyCount, double elapsedSeconds, int score)

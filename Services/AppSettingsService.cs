@@ -16,7 +16,7 @@ public sealed class AppSettingsData
     public double HudFrost { get; set; } = .5;
     public bool ClickThrough { get; set; }
     public List<ProgramRule> Blocklist { get; set; } = [];
-    public bool AlwaysOnTop { get; set; }
+    public bool AlwaysOnTop { get; set; } = true;
     public bool GlobalWasd { get; set; }
     public bool KeepIconsWhenCollapsed { get; set; }
     public bool HasSeenWelcomeGuide { get; set; }
