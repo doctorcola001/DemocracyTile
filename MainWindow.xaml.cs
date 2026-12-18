@@ -35,6 +35,9 @@ public partial class MainWindow : Window
     private bool _isCtrlActive;
     private bool _isClickThrough;
     private bool _isWindowFocused;
+    private bool _isMinimizedToTray;
+    private bool _hasShownMinimizeTip;
+    private int _autoHideVersion;
     private bool _isClosing;
     private bool _isRestoringAsync;
     private bool _restoreCompleted;
@@ -201,13 +204,8 @@ public partial class MainWindow : Window
 
         var menu = new Forms.ContextMenuStrip();
 
-        var showItem = new Forms.ToolStripMenuItem("显示 / 聚焦磁贴");
-        showItem.Click += (_, _) => Dispatcher.Invoke(() =>
-        {
-            if (_isClickThrough) ToggleClickThrough(false);
-            Show();
-            Activate();
-        });
+        var showItem = new Forms.ToolStripMenuItem("显示 / 还原磁贴");
+        showItem.Click += (_, _) => Dispatcher.Invoke(RestoreFromTray);
 
         _trayClickThroughItem = new Forms.ToolStripMenuItem("鼠标穿透模式")
         {
@@ -254,12 +252,7 @@ public partial class MainWindow : Window
         menu.Items.Add(exitItem);
 
         _trayIcon.ContextMenuStrip = menu;
-        _trayIcon.DoubleClick += (_, _) => Dispatcher.Invoke(() =>
-        {
-            if (_isClickThrough) ToggleClickThrough(false);
-            Show();
-            Activate();
-        });
+        _trayIcon.DoubleClick += (_, _) => Dispatcher.Invoke(RestoreFromTray);
     }
 
     private static Icon CreateSuperEarthTrayIcon()
@@ -312,6 +305,17 @@ public partial class MainWindow : Window
             {
                 _armedStratagem = null;
                 _armedElapsedSeconds = null;
+                _autoHideVersion++;
+
+                // 若当前已最小化到托盘，按住 Ctrl 时自动临时浮现（不抢前台焦点）
+                if (_isMinimizedToTray && Visibility != Visibility.Visible)
+                {
+                    bool prevShowActivated = ShowActivated;
+                    ShowActivated = false;
+                    Show();
+                    ShowActivated = prevShowActivated;
+                }
+
                 _sound.PlayCtrlOpen();
             }
             else if (!active)
@@ -326,6 +330,7 @@ public partial class MainWindow : Window
                     _armedStratagem = null;
                     _armedElapsedSeconds = null;
                     LaunchArmedStratagem(readyItem, elapsed);
+                    ScheduleAutoHideIfMinimized(delayMs: 1800);
                 }
                 else
                 {
@@ -333,6 +338,7 @@ public partial class MainWindow : Window
                     {
                         item.UpdateMatchState(_inputBuffer, false);
                     }
+                    ScheduleAutoHideIfMinimized(delayMs: 120);
                 }
             }
             UpdateBannerVisual();
@@ -765,6 +771,49 @@ public partial class MainWindow : Window
         SoundBtn.Opacity = _sound.IsEnabled ? 1.0 : 0.45;
     }
 
+    private void MinimizeToTray()
+    {
+        _isMinimizedToTray = true;
+        _autoHideVersion++;
+        Hide();
+
+        if (!_hasShownMinimizeTip && _trayIcon != null)
+        {
+            _hasShownMinimizeTip = true;
+            _trayIcon.ShowBalloonTip(
+                2200,
+                "DemocracyTile 已最小化",
+                "按住 Ctrl 仍可随时临时呼出搓球，双击右下角托盘图标可还原常驻。",
+                Forms.ToolTipIcon.Info);
+        }
+    }
+
+    private void RestoreFromTray()
+    {
+        _isMinimizedToTray = false;
+        _autoHideVersion++;
+        if (_isClickThrough) ToggleClickThrough(false);
+        Show();
+        Activate();
+    }
+
+    private async void ScheduleAutoHideIfMinimized(int delayMs)
+    {
+        if (!_isMinimizedToTray) return;
+        int version = ++_autoHideVersion;
+        await Task.Delay(delayMs);
+
+        if (_isMinimizedToTray && !_isCtrlActive && _armedStratagem == null && !_isClosing && _autoHideVersion == version)
+        {
+            Hide();
+        }
+    }
+
+    private void MinimizeBtn_Click(object sender, RoutedEventArgs e)
+    {
+        MinimizeToTray();
+    }
+
     private void CloseBtn_Click(object sender, RoutedEventArgs e)
     {
         Close();
@@ -891,7 +940,12 @@ public partial class MainWindow : Window
         _keyboardHook?.Dispose();
         _keyboardHook = null;
 
-        // 若处于鼠标穿透模式，先恢复可见不透明
+        // 若处于最小化或鼠标穿透模式，先恢复可见不透明以展示“正在恢复超级图标，坚持住...”
+        _isMinimizedToTray = false;
+        if (Visibility != Visibility.Visible)
+        {
+            Show();
+        }
         if (_isClickThrough)
         {
             ToggleClickThrough(false);

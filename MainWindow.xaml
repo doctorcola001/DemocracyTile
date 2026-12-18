@@ -40,9 +40,9 @@
 
         <!-- 标题栏紧凑按钮样式 -->
         <Style x:Key="HudIconButton" TargetType="Button">
-            <Setter Property="Width" Value="24"/>
+            <Setter Property="Width" Value="22"/>
             <Setter Property="Height" Value="22"/>
-            <Setter Property="Margin" Value="3,0,0,0"/>
+            <Setter Property="Margin" Value="2,0,0,0"/>
             <Setter Property="Background" Value="#26FFFFFF"/>
             <Setter Property="Foreground" Value="#DCE2EC"/>
             <Setter Property="BorderBrush" Value="#44FFE81F"/>
@@ -189,6 +189,11 @@
                                 Content="♪"
                                 ToolTip="切换战术提示音"
                                 Click="SoundBtn_Click"/>
+                        <Button x:Name="MinimizeBtn"
+                                Style="{StaticResource HudIconButton}"
+                                Content="—"
+                                ToolTip="最小化到系统托盘（按住 Ctrl 仍可临时呼出，双击托盘图标还原）"
+                                Click="MinimizeBtn_Click"/>
                         <Button x:Name="CloseBtn"
                                 Style="{StaticResource HudIconButton}"
                                 Content="✕"

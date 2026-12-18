@@ -2,7 +2,7 @@
 
 #define MyAppName "DemocracyTile"
 #define MyAppDisplayName "DemocracyTile (民主磁贴)"
-#define MyAppVersion "1.1.0"
+#define MyAppVersion "1.2.0"
 #define MyAppPublisher "Super Earth Community"
 #define MyAppExeName "DemocracyTile.exe"
 
