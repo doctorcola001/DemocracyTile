@@ -1,0 +1,44 @@
+﻿<Window x:Class="DemocracyCT.SettingsWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="战略配备 · 配置  2.0" Width="518" Height="695" MinHeight="450" MinWidth="455" WindowStartupLocation="CenterScreen" Topmost="True" Background="#202320" Foreground="#F1F1E5" FontFamily="Microsoft YaHei UI" FontSize="14">
+    <Window.Resources>
+        <Style TargetType="CheckBox"><Setter Property="Foreground" Value="#F2F4E8"/><Setter Property="Margin" Value="0,7"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
+        <Style TargetType="Button"><Setter Property="Padding" Value="11,5"/><Setter Property="Background" Value="#E6E7DB"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Cursor" Value="Hand"/></Style>
+        <Style x:Key="Section" TargetType="TextBlock"><Setter Property="Foreground" Value="#F5DF82"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="Margin" Value="0,16,0,9"/></Style>
+    </Window.Resources>
+    <DockPanel Margin="22,14,22,18">
+        <DockPanel DockPanel.Dock="Top" Margin="0,2,0,6"><Button DockPanel.Dock="Right" Content="生涯计分板" Click="Career_Click"/><TextBlock Text="战略配备  /  配置" FontSize="21" FontWeight="Bold"/></DockPanel>
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+            <Button IsCancel="True" Content="取消" Width="82" Height="32" Margin="0,0,10,0"/>
+            <Button IsDefault="True" Content="保存" Click="Save_Click" Width="90" Background="#FFE81F" FontWeight="Bold"/>
+        </StackPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="0,0,10,0">
+            <TextBlock Text="磁贴外观" Style="{StaticResource Section}"/>
+            <DockPanel><TextBlock Text="整体缩放" Width="90"/><TextBlock DockPanel.Dock="Right" Width="63" TextAlignment="Right" Text="{Binding ElementName=Zoom, Path=Value, StringFormat={}{0:0}%}"/><Slider x:Name="Zoom" Minimum="50" Maximum="180" TickFrequency="5" IsSnapToTickEnabled="True"/></DockPanel>
+            <DockPanel Margin="0,10,0,0"><TextBlock Text="HUD 弧度" Width="90"/><TextBlock DockPanel.Dock="Right" Width="63" TextAlignment="Right" Text="{Binding ElementName=Curve, Path=Value, StringFormat={}{0:0.0}}"/><Slider x:Name="Curve" Minimum="0" Maximum="1" TickFrequency="0.1" IsSnapToTickEnabled="True"/></DockPanel>
+            <DockPanel Margin="0,10,0,0"><TextBlock Text="背景灰度" Width="100"/><TextBlock DockPanel.Dock="Right" Width="63" TextAlignment="Right" Text="{Binding ElementName=Gray, Path=Value, StringFormat={}{0:0}%}"/><Slider x:Name="Gray" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"/></DockPanel>
+            <DockPanel Margin="0,10,0,0"><TextBlock Text="背景不透明度" Width="100"/><TextBlock DockPanel.Dock="Right" Width="63" TextAlignment="Right" Text="{Binding ElementName=MaterialOpacity, Path=Value, StringFormat={}{0:0}%}"/><Slider x:Name="MaterialOpacity" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"/></DockPanel>
+            <DockPanel Margin="0,10,0,0"><TextBlock Text="柔光质感" Width="100"/><TextBlock DockPanel.Dock="Right" Width="63" TextAlignment="Right" Text="{Binding ElementName=Frost, Path=Value, StringFormat={}{0:0}%}"/><Slider x:Name="Frost" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"/></DockPanel>
+            <TextBlock Text="灰度：黑 → 白。不透明度仅影响局部背景，文字与图标保持清晰。当前为透明兼容材质，柔光只调节表面质感，不模糊桌面；外围保持透明。" TextWrapping="Wrap" FontSize="12" Foreground="#C2C4B9" Margin="0,8,0,0"/>
+            <UniformGrid Columns="2"><CheckBox x:Name="PinWindow" Content="始终置顶"/><CheckBox x:Name="Through" Content="鼠标穿透（托盘恢复）"/></UniformGrid>
+            <CheckBox x:Name="KeepIcons" Content="收起时保留图标方框（不勾选则整行收起）"/>
+            <TextBlock Text="呼叫与启动" Style="{StaticResource Section}"/>
+            <DockPanel><TextBlock Text="呼叫键" VerticalAlignment="Center" Width="90"/><Button DockPanel.Dock="Right" Content="恢复默认" Click="Reset_Click" Margin="8,0,0,0"/><Button x:Name="Trigger" Click="Record_Click" Background="#FFE81F" FontWeight="Bold"/></DockPanel>
+            <TextBlock Text="点击后按键盘键，Esc 取消。方向键和 WASD 保留给指令输入。" FontSize="12" Foreground="#C2C4B9" Margin="0,7,0,3"/>
+            <UniformGrid Columns="2"><CheckBox x:Name="Wasd" Content="立即启用全局 WASD"/><CheckBox x:Name="Sound" Content="音效"/></UniformGrid>
+            <CheckBox x:Name="Startup" Content="开机启动（移动程序后需重新启用）"/>
+            <TextBlock Text="程序黑名单" Style="{StaticResource Section}"/>
+            <Border AllowDrop="True" PreviewDragOver="Exe_DragOver" PreviewDrop="Exe_Drop" Background="#353A34" BorderThickness="1" BorderBrush="#74796B" Padding="10">
+                <StackPanel>
+                    <DockPanel><Button Content="选择 EXE…" DockPanel.Dock="Right" Click="Browse_Click"/><TextBlock VerticalAlignment="Center" Text="将一个或多个 .exe 拖到此处"/></DockPanel>
+                    <Expander Foreground="#F1F1E5" Header="从运行中的程序选择" Expanded="Programs_Expanded" Margin="0,9,0,0">
+                        <DockPanel Margin="0,6,0,0"><Button DockPanel.Dock="Right" Content="添加" Click="AddProgram_Click"/><ComboBox x:Name="Programs" DisplayMemberPath="Name" ToolTip="{Binding ElementName=Programs,Path=SelectedItem.Path}"/></DockPanel>
+                    </Expander>
+                    <TextBlock x:Name="RuleHint" Text="按完整路径匹配。命中规则时，不呼出磁贴，也不拦截指令键。" FontSize="12" Foreground="#D1D4C7" TextWrapping="Wrap" Margin="0,9,0,0"/>
+                    <ItemsControl x:Name="Rules"><ItemsControl.ItemTemplate><DataTemplate>
+                        <DockPanel Margin="0,9,0,0"><Button DockPanel.Dock="Right" Content="移除" Click="RemoveRule_Click" Margin="6,0,0,0"/><ComboBox DockPanel.Dock="Right" Width="154" VerticalContentAlignment="Center" SelectedIndex="{Binding Mode,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"><ComboBoxItem Content="仅聚焦时禁用"/><ComboBoxItem Content="运行期间始终禁用"/></ComboBox><TextBlock Text="{Binding Name}" ToolTip="{Binding Path}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/></DockPanel>
+                    </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+                </StackPanel>
+            </Border>
+        </StackPanel></ScrollViewer>
+    </DockPanel>
+</Window>

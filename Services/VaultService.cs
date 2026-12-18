@@ -7,9 +7,10 @@ using DemocracyCT.Models;
 namespace DemocracyCT.Services;
 
 /// <summary>
-/// 负责收纳拖入的快捷方式：
-/// 优先采用“原地隐藏模式”（设置 Hidden | System 属性，文件永不移动、关闭后原位秒回）；
-/// 若原文件位于受保护目录（如公用桌面）无法修改属性，则自动回退到 Vault 暂存模式。
+/// 负责收纳拖入的桌面快捷方式（仅支持 .lnk / .url）：
+/// - 首选原地隐藏模式：记录原始桌面坐标 (X, Y) 后设置 Hidden | System 属性，文件留在原位；
+/// - 若遇受保护目录（如公用桌面）无法修改属性，自动回退 Vault 移动模式；
+/// - 卸载或关闭磁贴时安全取消隐藏/归还，并将图标精准放回原桌面坐标。
 /// </summary>
 public sealed class VaultService
 {
@@ -26,47 +27,42 @@ public sealed class VaultService
         WriteIndented = true
     };
 
-    public string BaseDirectory { get; }
-    public string VaultDirectory { get; }
-    public string ManifestPath { get; }
+    public static readonly string Config = Path.Combine(AppContext.BaseDirectory, "config");
+    private static readonly string Manifest = Path.Combine(Config, "manifest.json");
+    private static readonly string VaultDir = Path.Combine(Config, "vault");
 
     private readonly object _syncLock = new();
     private bool _restoredAll;
 
     public VaultService()
     {
-        BaseDirectory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "DemocracyCT");
-        VaultDirectory = Path.Combine(BaseDirectory, "Vault");
-        ManifestPath = Path.Combine(BaseDirectory, "manifest.json");
-
-        Directory.CreateDirectory(VaultDirectory);
+        Directory.CreateDirectory(VaultDir);
     }
 
     public string GetVaultFilePath(string vaultFileName)
-        => Path.Combine(VaultDirectory, vaultFileName);
+        => Path.Combine(VaultDir, vaultFileName);
 
     public string GetActiveFilePath(StratagemRecord record)
-        => record.UseHideMode ? record.OriginalPath : GetVaultFilePath(record.VaultFileName);
+    {
+        if (record.IsGroup) return string.Empty;
+        return record.UseHideMode || string.IsNullOrWhiteSpace(record.VaultFileName)
+            ? record.OriginalPath
+            : GetVaultFilePath(record.VaultFileName);
+    }
 
     public List<StratagemRecord> LoadRecords()
     {
         lock (_syncLock)
         {
-            if (!File.Exists(ManifestPath))
-            {
-                return new List<StratagemRecord>();
-            }
+            if (!File.Exists(Manifest)) return new List<StratagemRecord>();
 
             try
             {
-                string json = File.ReadAllText(ManifestPath);
-                var records = JsonSerializer.Deserialize<List<StratagemRecord>>(json, JsonOptions)
+                var records = JsonSerializer.Deserialize<List<StratagemRecord>>(File.ReadAllText(Manifest), JsonOptions)
                               ?? new List<StratagemRecord>();
 
                 var valid = records
-                    .Where(r => File.Exists(GetActiveFilePath(r)))
+                    .Where(r => r.IsGroup || File.Exists(GetActiveFilePath(r)))
                     .ToList();
 
                 if (valid.Count != records.Count)
@@ -83,35 +79,49 @@ public sealed class VaultService
         }
     }
 
-    public StratagemRecord CaptureShortcut(
+    public void SaveRecords(IEnumerable<StratagemRecord> records)
+    {
+        lock (_syncLock)
+        {
+            SaveRecordsLocked(records.ToList());
+        }
+    }
+
+    public StratagemRecord? CaptureShortcut(
         string sourcePath,
         IEnumerable<StratagemRecord> existingRecords,
+        string? groupId,
         out string? errorMessage)
     {
         errorMessage = null;
 
         if (!File.Exists(sourcePath))
         {
-            errorMessage = "仅支持拖入文件或快捷方式（不支持文件夹）。";
-            return null!;
+            errorMessage = "仅支持拖入桌面快捷方式（.lnk / .url），不支持文件夹。";
+            return null;
         }
 
         string fullSourcePath = Path.GetFullPath(sourcePath);
+        string ext = Path.GetExtension(fullSourcePath).ToLowerInvariant();
+        if (ext is not (".lnk" or ".url"))
+        {
+            errorMessage = "仅支持拖入快捷方式（.lnk / .url），请勿直接拖入 .exe 本体。";
+            return null;
+        }
 
-        if (fullSourcePath.StartsWith(VaultDirectory, StringComparison.OrdinalIgnoreCase))
+        if (fullSourcePath.StartsWith(VaultDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
         {
             errorMessage = "该快捷方式已在战略配备库中。";
-            return null!;
+            return null;
         }
 
         var existingList = existingRecords.ToList();
-        if (existingList.Any(r => string.Equals(r.OriginalPath, fullSourcePath, StringComparison.OrdinalIgnoreCase)))
+        if (existingList.Any(r => !r.IsGroup && string.Equals(r.OriginalPath, fullSourcePath, StringComparison.OrdinalIgnoreCase)))
         {
             errorMessage = "该快捷方式已在列表中，无需重复拖入。";
-            return null!;
+            return null;
         }
 
-        string ext = Path.GetExtension(fullSourcePath);
         string rawName = Path.GetFileNameWithoutExtension(fullSourcePath);
         if (string.IsNullOrWhiteSpace(rawName))
         {
@@ -119,7 +129,8 @@ public sealed class VaultService
         }
 
         string id = Guid.NewGuid().ToString("N");
-        var sequence = SequenceGenerator.Generate(existingList.Select(r => (IReadOnlyList<StratagemDirection>)r.Sequence));
+        var sequence = SequenceGenerator.Generate(
+            existingList.Where(r => r.GroupId == groupId).Select(r => (IReadOnlyList<StratagemDirection>)r.Sequence));
 
         // 在隐藏/移动前先捕获该图标在 Windows 桌面上的原始像素坐标 (X, Y)
         bool hasPos = DesktopIconPositionService.TryCapturePosition(fullSourcePath, out int deskX, out int deskY);
@@ -135,6 +146,7 @@ public sealed class VaultService
             return new StratagemRecord
             {
                 Id = id,
+                GroupId = groupId,
                 DisplayName = rawName,
                 OriginalPath = fullSourcePath,
                 VaultFileName = string.Empty,
@@ -148,12 +160,12 @@ public sealed class VaultService
         }
         catch (UnauthorizedAccessException)
         {
-            // 受保护目录无法直接改属性，自动降级尝试 Vault 暂存模式
+            // 受保护目录（如公用桌面）无法改属性，自动降级至 Vault 暂存模式
         }
         catch (Exception ex)
         {
             errorMessage = $"无法隐藏快捷方式：{ex.Message}";
-            return null!;
+            return null;
         }
 
         // 方案 2（回退兜底）：Vault 移动模式
@@ -168,12 +180,13 @@ public sealed class VaultService
         catch (Exception ex)
         {
             errorMessage = $"无法收纳快捷方式（可能缺少权限或文件被占用）：{ex.Message}";
-            return null!;
+            return null;
         }
 
         return new StratagemRecord
         {
             Id = id,
+            GroupId = groupId,
             DisplayName = rawName,
             OriginalPath = fullSourcePath,
             VaultFileName = safeVaultFileName,
@@ -186,20 +199,14 @@ public sealed class VaultService
         };
     }
 
-    public void SaveRecords(IEnumerable<StratagemRecord> records)
-    {
-        lock (_syncLock)
-        {
-            SaveRecordsLocked(records.ToList());
-        }
-    }
-
     public bool RestoreRecord(StratagemRecord record, out string? errorMessage, bool restoreDesktopPosition = true)
     {
         errorMessage = null;
+        if (record.IsGroup) return true;
+
         string? restoredFilePath = null;
 
-        if (record.UseHideMode)
+        if (record.UseHideMode || string.IsNullOrWhiteSpace(record.VaultFileName))
         {
             if (!File.Exists(record.OriginalPath))
             {
@@ -209,7 +216,6 @@ public sealed class VaultService
             try
             {
                 var targetAttrs = (FileAttributes)record.OriginalAttributes;
-                // 确保彻底去掉隐藏与系统标记，若原始属性为空则设为 Normal
                 targetAttrs &= ~(FileAttributes.Hidden | FileAttributes.System);
                 if (targetAttrs == 0)
                 {
@@ -228,7 +234,6 @@ public sealed class VaultService
         }
         else
         {
-            // Vault 回退模式的返还逻辑
             string vaultPath = GetVaultFilePath(record.VaultFileName);
             if (!File.Exists(vaultPath))
             {
@@ -242,7 +247,6 @@ public sealed class VaultService
             }
             else
             {
-                // 若原目录为公用桌面等无写权限目录，自动无缝降级返还至当前用户的个人桌面
                 string userDesktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
                 string fallbackOriginal = Path.Combine(userDesktop, Path.GetFileName(record.OriginalPath));
                 if (!string.Equals(Path.GetDirectoryName(record.OriginalPath), userDesktop, StringComparison.OrdinalIgnoreCase) &&
@@ -269,7 +273,7 @@ public sealed class VaultService
 
     public void RestoreDesktopPositionOnly(StratagemRecord record)
     {
-        if (!record.HasDesktopPosition) return;
+        if (record.IsGroup || !record.HasDesktopPosition) return;
         string path = File.Exists(record.OriginalPath)
             ? record.OriginalPath
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Path.GetFileName(record.OriginalPath));
@@ -280,10 +284,7 @@ public sealed class VaultService
     {
         lock (_syncLock)
         {
-            if (_restoredAll)
-            {
-                return 0;
-            }
+            if (_restoredAll) return 0;
             _restoredAll = true;
 
             int restoredCount = 0;
@@ -291,7 +292,8 @@ public sealed class VaultService
 
             foreach (var record in currentRecords)
             {
-                if (RestoreRecord(record, out _))
+                if (record.IsGroup) continue;
+                if (RestoreRecord(record, out _, restoreDesktopPosition: true))
                 {
                     restoredCount++;
                 }
@@ -322,7 +324,7 @@ public sealed class VaultService
             {
                 FileName = launchPath,
                 UseShellExecute = true,
-                WorkingDirectory = Path.GetDirectoryName(record.OriginalPath) ?? VaultDirectory
+                WorkingDirectory = Path.GetDirectoryName(record.OriginalPath) ?? VaultDir
             };
             Process.Start(psi);
             return true;
@@ -379,14 +381,14 @@ public sealed class VaultService
     {
         try
         {
-            string tmpPath = ManifestPath + ".tmp";
-            string json = JsonSerializer.Serialize(records, JsonOptions);
-            File.WriteAllText(tmpPath, json);
-            File.Move(tmpPath, ManifestPath, overwrite: true);
+            Directory.CreateDirectory(Config);
+            string tmpPath = Manifest + ".tmp";
+            File.WriteAllText(tmpPath, JsonSerializer.Serialize(records, JsonOptions));
+            File.Move(tmpPath, Manifest, overwrite: true);
         }
         catch
         {
-            // 忽略退出时的写入异常
+            // 忽略退出时写入异常
         }
     }
 
@@ -408,10 +410,7 @@ public sealed class VaultService
 
     private static string ResolveRestoreTargetPath(string originalPath)
     {
-        if (!File.Exists(originalPath))
-        {
-            return originalPath;
-        }
+        if (!File.Exists(originalPath)) return originalPath;
 
         string dir = Path.GetDirectoryName(originalPath)
                      ?? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
@@ -421,10 +420,7 @@ public sealed class VaultService
         for (int i = 1; i <= 99; i++)
         {
             string candidate = Path.Combine(dir, $"{name} (已返还 {i}){ext}");
-            if (!File.Exists(candidate))
-            {
-                return candidate;
-            }
+            if (!File.Exists(candidate)) return candidate;
         }
 
         return Path.Combine(dir, $"{name}_{Guid.NewGuid():N}{ext}");

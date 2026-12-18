@@ -62,15 +62,17 @@ public sealed class ArrowStepViewModel : INotifyPropertyChanged
 public sealed class StratagemRecord
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public bool IsGroup { get; set; }
+    public string? GroupId { get; set; }
     public string DisplayName { get; set; } = string.Empty;
     public string OriginalPath { get; set; } = string.Empty;
     public string VaultFileName { get; set; } = string.Empty;
     public bool UseHideMode { get; set; } = true;
     public int OriginalAttributes { get; set; }
-    public int CooldownSeconds { get; set; }
     public bool HasDesktopPosition { get; set; }
     public int DesktopX { get; set; }
     public int DesktopY { get; set; }
+    public int CooldownSeconds { get; set; }
     public List<StratagemDirection> Sequence { get; set; } = new();
 }
 
@@ -89,7 +91,12 @@ public sealed class StratagemItemViewModel : INotifyPropertyChanged
     private int _lastTickSecond = -1;
 
     public string Id { get; }
-    public string DisplayName { get; }
+    public bool IsGroup { get; }
+    public string? GroupId { get; set; }
+    public int MemberCount { get; set; }
+    public bool IsChild => GroupId != null;
+    public bool Expanded { get; set; }
+    public string DisplayName { get; set; }
     public string OriginalPath { get; }
     public string VaultFileName { get; }
     public bool UseHideMode { get; }
@@ -221,6 +228,8 @@ public sealed class StratagemItemViewModel : INotifyPropertyChanged
     public StratagemItemViewModel(StratagemRecord record, ImageSource? icon)
     {
         Id = record.Id;
+        IsGroup = record.IsGroup;
+        GroupId = record.GroupId;
         DisplayName = record.DisplayName;
         OriginalPath = record.OriginalPath;
         VaultFileName = record.VaultFileName;
@@ -427,15 +436,17 @@ public sealed class StratagemItemViewModel : INotifyPropertyChanged
     public StratagemRecord ToRecord() => new()
     {
         Id = Id,
+        IsGroup = IsGroup,
+        GroupId = GroupId,
         DisplayName = DisplayName,
         OriginalPath = OriginalPath,
         VaultFileName = VaultFileName,
         UseHideMode = UseHideMode,
         OriginalAttributes = OriginalAttributes,
-        CooldownSeconds = CooldownSeconds,
         HasDesktopPosition = HasDesktopPosition,
         DesktopX = DesktopX,
         DesktopY = DesktopY,
+        CooldownSeconds = CooldownSeconds,
         Sequence = new List<StratagemDirection>(Sequence)
     };
 

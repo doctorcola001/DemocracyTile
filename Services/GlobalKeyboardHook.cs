@@ -1,15 +1,10 @@
+﻿using System.Windows.Input;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using DemocracyCT.Models;
 
 namespace DemocracyCT.Services;
 
-/// <summary>
-/// 全局底层键盘钩子（WH_KEYBOARD_LL）：
-/// - 按下任意 Ctrl 立即进入战略配备呼叫状态；
-/// - 方向键（↑↓←→）在按住 Ctrl 时全局生效并拦截；
-/// - WASD 仅在按住 Ctrl 且磁贴获得焦点时生效并拦截，避免与浏览器/编辑器的 Ctrl+W/A/S/D 冲突。
-/// </summary>
 public sealed class GlobalKeyboardHook : IDisposable
 {
     private const int WH_KEYBOARD_LL = 13;
@@ -18,9 +13,30 @@ public sealed class GlobalKeyboardHook : IDisposable
     private const int WM_SYSKEYDOWN = 0x0104;
     private const int WM_SYSKEYUP = 0x0105;
 
-    private const int VK_CONTROL = 0x11;
-    private const int VK_LCONTROL = 0xA2;
-    private const int VK_RCONTROL = 0xA3;
+    private static readonly Dictionary<string, Key> ModifierNames = new()
+    {
+        ["左 Ctrl"] = Key.LeftCtrl, ["右 Ctrl"] = Key.RightCtrl,
+        ["左 Shift"] = Key.LeftShift, ["右 Shift"] = Key.RightShift,
+        ["左 Alt"] = Key.LeftAlt, ["右 Alt"] = Key.RightAlt
+    };
+
+    public static string KeyName(Key key) => ModifierNames.FirstOrDefault(pair => pair.Value == key).Key ?? key.ToString();
+
+    public static bool CanBind(Key key) => key is not (Key.Escape or Key.System or Key.ImeProcessed or Key.DeadCharProcessed)
+        && KeyInterop.VirtualKeyFromKey(key) is > 6 and < 255 and not (VK_LEFT or VK_UP or VK_RIGHT or VK_DOWN or VK_W or VK_A or VK_S or VK_D);
+
+    private int[] _triggers = [0xA2, 0xA3];
+    public string SetTrigger(string? name)
+    {
+        if (name != null && (ModifierNames.TryGetValue(name, out var key) || Enum.TryParse(name, out key))
+            && Enum.IsDefined(key) && CanBind(key))
+        {
+            _triggers = [KeyInterop.VirtualKeyFromKey(key)];
+            return KeyName(key);
+        }
+        _triggers = [0xA2, 0xA3];
+        return "Ctrl";
+    }
 
     private const int VK_LEFT = 0x25;
     private const int VK_UP = 0x26;
@@ -57,18 +73,27 @@ public sealed class GlobalKeyboardHook : IDisposable
     [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
     private static extern IntPtr GetModuleHandle(string? lpModuleName);
 
-    [DllImport("user32.dll")]
-    private static extern short GetAsyncKeyState(int vKey);
-
     private readonly LowLevelKeyboardProc _proc;
     private readonly Func<long, bool> _canUseWasd;
     private readonly Func<bool> _hasStratagems;
     private readonly HashSet<int> _heldKeys = new();
 
     private IntPtr _hookId = IntPtr.Zero;
-    private bool _leftCtrlDown;
-    private bool _rightCtrlDown;
     private bool _isCtrlActive;
+    private bool _suppressed;
+    private readonly HashSet<int> _capturedTriggers = new();
+    private readonly HashSet<int> _downTriggers = new();
+    public Func<bool> IsBlocked { get; set; } = () => false;
+    public event Action? Cancelled;
+
+    public void CheckSuppression()
+    {
+        if (!_isCtrlActive || !IsBlocked()) return;
+        _suppressed = true;
+        _isCtrlActive = false;
+        _heldKeys.Clear();
+        Cancelled?.Invoke();
+    }
     private long _ctrlDownTick;
 
     public event Action<bool>? CtrlStateChanged;
@@ -106,21 +131,27 @@ public sealed class GlobalKeyboardHook : IDisposable
                 var info = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
                 int vk = (int)info.vkCode;
 
-                if (vk == VK_LCONTROL || vk == VK_RCONTROL)
+                CheckSuppression();
+                if (_triggers.Contains(vk) || _capturedTriggers.Contains(vk))
                 {
-                    if (vk == VK_LCONTROL) _leftCtrlDown = isKeyDown;
-                    if (vk == VK_RCONTROL) _rightCtrlDown = isKeyDown;
-
-                    UpdateCtrlState(_leftCtrlDown || _rightCtrlDown);
-                    return CallNextHookEx(_hookId, nCode, wParam, lParam);
-                }
-
-                // 防止切到管理员窗口漏掉 KeyUp 导致状态卡死
-                if (_isCtrlActive && (GetAsyncKeyState(VK_CONTROL) & 0x8000) == 0)
-                {
-                    _leftCtrlDown = false;
-                    _rightCtrlDown = false;
-                    UpdateCtrlState(false);
+                    // Swallowed keys do not have a usable asynchronous key state.
+                    // Track physical down/up events, including both default Ctrl keys.
+                    if (isKeyDown) _downTriggers.Add(vk);
+                    else _downTriggers.Remove(vk);
+                    bool down = _downTriggers.Overlaps(_triggers);
+                    if (!down) _suppressed = false;
+                    else if (!_isCtrlActive && !_suppressed) _suppressed = IsBlocked();
+                    bool captured = _capturedTriggers.Contains(vk);
+                    if (isKeyDown && !_suppressed)
+                    {
+                        _capturedTriggers.Add(vk);
+                        captured = true;
+                    }
+                    if (isKeyUp) _capturedTriggers.Remove(vk);
+                    UpdateCtrlState(down && !_suppressed);
+                    // Consume the entire summoned key press, including repeat and release.
+                    // Blacklisted/settings key presses still pass through unchanged.
+                    return captured ? (IntPtr)1 : CallNextHookEx(_hookId, nCode, wParam, lParam);
                 }
 
                 if (isKeyUp)
