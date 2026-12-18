@@ -47,9 +47,7 @@ public sealed class CareerStatsService
 
     public CareerStatsService()
     {
-        string baseDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "DemocracyCT");
+        string baseDir = VaultService.Config;
         Directory.CreateDirectory(baseDir);
         _statsPath = Path.Combine(baseDir, "career_stats.json");
         Data = Load();

@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 
@@ -18,6 +18,30 @@ public static class WindowHelper
 
     [DllImport("user32.dll")]
     private static extern int SetWindowLong(IntPtr hwnd, int index, int newStyle);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
+
+    private const uint NoSize = 0x1, NoMove = 0x2, NoZOrder = 0x4, NoActivate = 0x10;
+
+    public static void RestorePosition(Window window, int x, int y)
+    {
+        // Screen coordinates and working areas use the same pixel units, including negative monitor origins.
+        var area = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(x, y)).WorkingArea;
+        if (!area.Contains(x, y)) area = System.Windows.Forms.Screen.PrimaryScreen!.WorkingArea;
+        var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(window);
+        int width = (int)Math.Ceiling(window.ActualWidth * dpi.DpiScaleX);
+        int height = (int)Math.Ceiling(window.ActualHeight * dpi.DpiScaleY);
+        x = Math.Clamp(x, area.Left, Math.Max(area.Left, area.Right - width));
+        y = Math.Clamp(y, area.Top, Math.Max(area.Top, area.Bottom - height));
+        SetWindowPos(new WindowInteropHelper(window).Handle, IntPtr.Zero, x, y, 0, 0, NoSize | NoZOrder | NoActivate);
+    }
+
+    public static void LowerWithoutActivation(Window window)
+    {
+        // HWND_BOTTOM: removing Topmost alone can leave the HUD above the focused application.
+        SetWindowPos(new WindowInteropHelper(window).Handle, new IntPtr(1), 0, 0, 0, 0, NoSize | NoMove | NoActivate);
+    }
 
     public static void ConfigureAsHudToolWindow(Window window)
     {

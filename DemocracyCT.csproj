@@ -9,11 +9,19 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>DemocracyTile</AssemblyName>
     <RootNamespace>DemocracyCT</RootNamespace>
-    <Version>1.2.0</Version>
+    <Version>2.0</Version>
     <ApplicationIcon>Assets\DemocracyTile.ico</ApplicationIcon>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>embedded</DebugType>
+    <PublishDir>$(MSBuildProjectDirectory)\bin\DemocracyTile-Portable-$(Version)\</PublishDir>
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="tests\**\*.cs"/>
     <Content Include="Sounds\*.wav">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>

@@ -77,11 +77,11 @@
             <StackPanel Margin="14,12,14,4">
                 <Border Style="{StaticResource GuideCard}">
                     <StackPanel>
-                        <TextBlock Text="1. 拖入收纳 · 关闭自动原位返还"
+                        <TextBlock Text="1. 拖入保存 · 原文件保持不变"
                                    Foreground="#FFE81F"
                                    FontWeight="Bold"
                                    FontSize="12"/>
-                        <TextBlock Text="直接把桌面快捷方式拖入左上角磁贴，原图标会安全原地隐藏；关闭磁贴时自动恢复全部超级图标，不会丢失。"
+                        <TextBlock Text="拖入后路径和快捷方式副本保存在软件目录的 config 中，重启仍可使用。右键移除不会删除原文件。"
                                    Foreground="#D4DCE8"
                                    FontSize="11.2"
                                    TextWrapping="Wrap"
@@ -91,11 +91,11 @@
 
                 <Border Style="{StaticResource GuideCard}">
                     <StackPanel>
-                        <TextBlock Text="2. 按住 Ctrl 搓球 · 松开 Ctrl 发射呼叫"
+                        <TextBlock Text="2. 按住呼叫键输入 · 松开发射（默认 Ctrl）"
                                    Foreground="#FFE81F"
                                    FontWeight="Bold"
                                    FontSize="12"/>
-                        <TextBlock Text="按住 Ctrl 后用方向键（或连搓 8 秒内 / 长按 Ctrl 0.22s / 点亮顶部 W 锁全局用 WASD）输入箭头序列；听见启动长音后松开 Ctrl 即可发射激光并拉起应用。"
+                        <TextBlock Text="右键顶部「战略配备」打开配置更改呼叫键。按住后用方向键（或连搓 8 秒内 / 长按呼叫键 0.22s / 配置中开启全局 WASD）输入箭头序列；听见启动长音后松开呼叫键 即可发射激光并拉起应用。"
                                    Foreground="#D4DCE8"
                                    FontSize="11.2"
                                    TextWrapping="Wrap"
@@ -123,7 +123,7 @@
                                    Foreground="#FFE81F"
                                    FontWeight="Bold"
                                    FontSize="12"/>
-                        <TextBlock Text="每次搓球成功会在屏幕中下方弹出滚动加分气泡；点标题栏 ★ 可查看生涯积分与军衔，点 ◎ 可开启鼠标穿透（右下角托盘图标可随时恢复）。"
+                        <TextBlock Text="每次搓球成功会在屏幕中下方弹出滚动加分气泡；右键标题打开配置可查看生涯积分与军衔、开启鼠标穿透（右下角托盘图标可随时恢复）。"
                                    Foreground="#D4DCE8"
                                    FontSize="11.2"
                                    TextWrapping="Wrap"

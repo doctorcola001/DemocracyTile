@@ -30,6 +30,7 @@ public partial class SequenceEditorWindow : Window
             .Select(i => (i.DisplayName, (IReadOnlyList<StratagemDirection>)i.Sequence))
             .ToList();
 
+        if (target.IsGroup) CooldownCheckBox.Visibility = Visibility.Collapsed;
         AppNameText.Text = target.DisplayName;
         PreviewArrows.ItemsSource = _arrows;
 
