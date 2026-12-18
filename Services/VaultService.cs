@@ -27,9 +27,45 @@ public sealed class VaultService
         WriteIndented = true
     };
 
-    public static readonly string Config = Path.Combine(AppContext.BaseDirectory, "config");
+    public static readonly string Config = ResolveConfigDirectory();
     private static readonly string Manifest = Path.Combine(Config, "manifest.json");
     private static readonly string VaultDir = Path.Combine(Config, "vault");
+
+    private static string ResolveConfigDirectory()
+    {
+        // 安装在 Program Files 等系统受保护目录时，直接使用 %LocalAppData%\DemocracyCT（可写且自动继承 v1.x 生涯战绩）
+        string localFallback = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "DemocracyCT");
+
+        string portableCandidate = Path.Combine(AppContext.BaseDirectory, "config");
+        try
+        {
+            string baseDir = Path.GetFullPath(AppContext.BaseDirectory);
+            string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            string pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+
+            bool inProgramFiles =
+                (!string.IsNullOrEmpty(pf) && baseDir.StartsWith(pf, StringComparison.OrdinalIgnoreCase)) ||
+                (!string.IsNullOrEmpty(pf86) && baseDir.StartsWith(pf86, StringComparison.OrdinalIgnoreCase));
+
+            if (!inProgramFiles)
+            {
+                Directory.CreateDirectory(portableCandidate);
+                string probe = Path.Combine(portableCandidate, ".write_probe");
+                File.WriteAllText(probe, string.Empty);
+                File.Delete(probe);
+                return portableCandidate;
+            }
+        }
+        catch
+        {
+            // 程序目录不可写时自动回退至 LocalAppData
+        }
+
+        Directory.CreateDirectory(localFallback);
+        return localFallback;
+    }
 
     private readonly object _syncLock = new();
     private bool _restoredAll;
