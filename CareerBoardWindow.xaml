@@ -224,7 +224,7 @@
                         CornerRadius="2">
                     <Grid>
                         <TextBlock x:Name="EmptyHistoryText"
-                                   Text="尚未完成过战略配备呼叫&#x0a;按住 Ctrl 搓出一发来开启你的民主生涯！"
+                                   Text="尚未完成过战略配备呼叫&#x0a;按住呼叫键 搓出一发来开启你的民主生涯！"
                                    Foreground="#667182"
                                    FontSize="11.5"
                                    TextAlignment="Center"

@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
@@ -9,7 +9,6 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using DemocracyCT.Models;
 using DemocracyCT.Services;
-using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
 namespace DemocracyCT;
@@ -27,6 +26,8 @@ public partial class MainWindow : Window
     private long _lastCooldownTickMs;
 
     private GlobalKeyboardHook? _keyboardHook;
+    private ProgramFilter? _programFilter;
+    private readonly DispatcherTimer _suppressionTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private Forms.NotifyIcon? _trayIcon;
     private Forms.ToolStripMenuItem? _trayClickThroughItem;
     private DeployToastWindow? _activeToast;
@@ -39,8 +40,6 @@ public partial class MainWindow : Window
     private bool _hasShownMinimizeTip;
     private int _autoHideVersion;
     private bool _isClosing;
-    private bool _isRestoringAsync;
-    private bool _restoreCompleted;
     private bool _isEditingSequence;
     private bool _globalWasdLocked;
     private long _lastDeployTick;
@@ -55,7 +54,7 @@ public partial class MainWindow : Window
         Left = 24;
         Top = 24;
 
-        StratagemList.ItemsSource = _items;
+        LoadPersistedItems();
 
         Loaded += MainWindow_Loaded;
         Activated += (_, _) =>
@@ -69,21 +68,25 @@ public partial class MainWindow : Window
             UpdateBannerVisual();
         };
 
-        SystemEvents.SessionEnding += OnSessionEnding;
-        AppDomain.CurrentDomain.ProcessExit += OnProcessExit;
     }
 
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
+        Loaded -= MainWindow_Loaded;
         WindowHelper.ConfigureAsHudToolWindow(this);
+        if (_settings.Data is { WindowX: int x, WindowY: int y }) WindowHelper.RestorePosition(this, x, y);
         SetupTrayIcon();
-        LoadPersistedItems();
 
         _keyboardHook = new GlobalKeyboardHook(
             canUseWasd: CanUseWasd,
-            hasStratagems: () => !_isEditingSequence && !_isRestoringAsync && _items.Count > 0);
+            hasStratagems: () => !_isEditingSequence && _items.Count > 0);
+        _keyboardHook.IsBlocked = () => _isEditingSequence || (_programFilter?.IsBlocked() ?? false);
+        _keyboardHook.Cancelled += CancelCall;
+        _suppressionTimer.Tick += (_, _) => _keyboardHook?.CheckSuppression();
+        _suppressionTimer.Start();
         _keyboardHook.CtrlStateChanged += OnCtrlStateChanged;
         _keyboardHook.DirectionPressed += OnDirectionPressed;
+        ApplySettings();
         _keyboardHook.Start();
 
         _cooldownTimer.Interval = TimeSpan.FromMilliseconds(33);
@@ -120,7 +123,7 @@ public partial class MainWindow : Window
                 else
                 {
                     // 冷却结束恢复可用状态
-                    item.UpdateMatchState(_inputBuffer, _isCtrlActive);
+                    item.UpdateMatchState(_inputBuffer, _isCtrlActive && item.GroupId == _activeGroup?.Id);
                 }
             }
         }
@@ -155,7 +158,8 @@ public partial class MainWindow : Window
             guide.ShowDialog();
             if (!isManualOpen && guide.DontShowAgain)
             {
-                _settings.MarkWelcomeGuideSeen();
+                try { _settings.MarkWelcomeGuideSeen(); }
+                catch (Exception ex) { ShowTemporaryBanner(ex.Message, true); }
             }
         }
         finally
@@ -166,7 +170,7 @@ public partial class MainWindow : Window
 
     private bool CanUseWasd(long ctrlHeldMs)
     {
-        if (_isWindowFocused || _globalWasdLocked || _inputBuffer.Count > 0)
+        if (_activeGroup != null || _isWindowFocused || _globalWasdLocked || _inputBuffer.Count > 0)
         {
             return true;
         }
@@ -186,7 +190,7 @@ public partial class MainWindow : Window
         var records = _vault.LoadRecords();
         foreach (var record in records)
         {
-            var icon = IconExtractor.ExtractLargeIcon(_vault.GetActiveFilePath(record));
+            var icon = record.IsGroup ? null : IconExtractor.ExtractLargeIcon(_vault.GetActiveFilePath(record));
             _items.Add(new StratagemItemViewModel(record, icon));
         }
 
@@ -213,7 +217,9 @@ public partial class MainWindow : Window
         };
         _trayClickThroughItem.Click += (_, _) => Dispatcher.Invoke(() =>
         {
-            ToggleClickThrough(_trayClickThroughItem.Checked);
+            _settings.Data.ClickThrough = _trayClickThroughItem.Checked;
+            ToggleClickThrough(_settings.Data.ClickThrough);
+            try { _settings.Save(); } catch (Exception ex) { ShowTemporaryBanner(ex.Message, true); }
         });
 
         var resetPosItem = new Forms.ToolStripMenuItem("重置磁贴位置到左上角");
@@ -221,14 +227,15 @@ public partial class MainWindow : Window
         {
             Left = 24;
             Top = 24;
+            RememberPosition();
         });
 
-        var openVaultItem = new Forms.ToolStripMenuItem("打开暂存库文件夹 (Vault)");
+        var openVaultItem = new Forms.ToolStripMenuItem("打开配置目录");
         openVaultItem.Click += (_, _) =>
         {
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
             {
-                FileName = _vault.VaultDirectory,
+                FileName = VaultService.Config,
                 UseShellExecute = true
             });
         };
@@ -239,10 +246,11 @@ public partial class MainWindow : Window
         var guideItem = new Forms.ToolStripMenuItem("? 查看功能介绍");
         guideItem.Click += (_, _) => Dispatcher.Invoke(() => ShowWelcomeGuide(isManualOpen: true));
 
-        var exitItem = new Forms.ToolStripMenuItem("关闭并返还所有快捷方式");
+        var exitItem = new Forms.ToolStripMenuItem("退出民主磁贴");
         exitItem.Click += (_, _) => Dispatcher.Invoke(Close);
 
         menu.Items.Add(showItem);
+        menu.Items.Add("设置…", null, (_, _) => OpenSettings());
         menu.Items.Add(careerItem);
         menu.Items.Add(guideItem);
         menu.Items.Add(_trayClickThroughItem);
@@ -300,7 +308,11 @@ public partial class MainWindow : Window
     {
         Dispatcher.BeginInvoke(() =>
         {
+            if (_isClosing || (active && (_isEditingSequence || (_programFilter?.IsBlocked() ?? false)))) return;
+            if (active == _isCtrlActive) return;
             _isCtrlActive = active;
+            if (active) _panelManuallyExpanded = false;
+            UpdateTopmost();
             if (active && _items.Count > 0)
             {
                 _armedStratagem = null;
@@ -323,13 +335,18 @@ public partial class MainWindow : Window
                 _inputBuffer.Clear();
                 _comboStopwatch.Reset();
 
+                if (_activeGroup != null)
+                {
+                    _activeGroup = null;
+                    foreach (var card in _items) card.UpdateMatchState([], false);
+                }
                 if (_armedStratagem != null)
                 {
                     var readyItem = _armedStratagem;
                     var elapsed = _armedElapsedSeconds;
                     _armedStratagem = null;
                     _armedElapsedSeconds = null;
-                    LaunchArmedStratagem(readyItem, elapsed);
+                    if (!(_programFilter?.IsBlocked() ?? false) && !_isEditingSequence) LaunchArmedStratagem(readyItem, elapsed);
                     ScheduleAutoHideIfMinimized(delayMs: 1800);
                 }
                 else
@@ -338,9 +355,11 @@ public partial class MainWindow : Window
                     {
                         item.UpdateMatchState(_inputBuffer, false);
                     }
-                    ScheduleAutoHideIfMinimized(delayMs: 120);
+                    ScheduleAutoHideIfMinimized(delayMs: 240);
                 }
             }
+            UpdatePanelVisibility();
+            if (active || _panelOpen) RefreshCards();
             UpdateBannerVisual();
         });
     }
@@ -349,12 +368,12 @@ public partial class MainWindow : Window
     {
         Dispatcher.BeginInvoke(() =>
         {
-            if (!_isCtrlActive || _items.Count == 0 || _armedStratagem != null)
+            if (_isClosing || _isEditingSequence || (_programFilter?.IsBlocked() ?? false) || !_isCtrlActive || _items.Count == 0 || _armedStratagem != null)
             {
                 return;
             }
 
-            if (_inputBuffer.Count == 0)
+            if (!_comboStopwatch.IsRunning)
             {
                 _comboStopwatch.Restart();
             }
@@ -362,7 +381,7 @@ public partial class MainWindow : Window
             _inputBuffer.Add(direction);
 
             // 检查是否还有未在冷却中的候选应用匹配当前输入前缀
-            var candidates = _items
+            var candidates = Members(_activeGroup?.Id)
                 .Where(item => !item.IsOnCooldown && MatchesPrefix(item.Sequence, _inputBuffer))
                 .ToList();
 
@@ -372,20 +391,40 @@ public partial class MainWindow : Window
                 _sound.PlayError();
                 _inputBuffer.Clear();
                 _comboStopwatch.Reset();
+                RefreshCards();
                 FlashErrorFeedback();
                 return;
             }
 
-            foreach (var item in _items)
+            foreach (var item in Members(_activeGroup?.Id))
             {
                 item.UpdateMatchState(_inputBuffer, true);
             }
+
+            RefreshCards();
 
             // 检查是否已完整命中某个战略配备：进入“已就绪待命，松开 CTRL 投掷”状态
             var exactMatch = candidates.FirstOrDefault(item => item.Sequence.Count == _inputBuffer.Count);
             if (exactMatch != null)
             {
                 _sound.PlayStep(_inputBuffer.Count - 1);
+                if (exactMatch.IsGroup)
+                {
+                    _inputBuffer.Clear();
+                    foreach (var card in _items) card.UpdateMatchState([], false);
+                    if (!Members(exactMatch.Id).Any())
+                    {
+                        _comboStopwatch.Reset();
+                        RefreshCards();
+                        ShowTemporaryBanner("空合集 · 右键编辑合集与成员", true);
+                        return;
+                    }
+                    _activeGroup = exactMatch;
+                    RefreshCards();
+                    ListScrollViewer.ScrollToTop();
+                    UpdateBannerVisual();
+                    return;
+                }
                 _comboStopwatch.Stop();
                 double elapsedSec = _comboStopwatch.Elapsed.TotalSeconds;
                 _comboStopwatch.Reset();
@@ -421,7 +460,7 @@ public partial class MainWindow : Window
 
         foreach (var item in _items)
         {
-            item.UpdateMatchState(_inputBuffer, _isCtrlActive);
+            item.UpdateMatchState(_inputBuffer, _isCtrlActive && item.GroupId == _activeGroup?.Id);
         }
     }
 
@@ -432,6 +471,7 @@ public partial class MainWindow : Window
     {
         _armedStratagem = item;
         _armedElapsedSeconds = elapsedSeconds;
+        item.StatusText = "就绪 · 松开呼叫键启动";
 
         _ = Task.Delay(55).ContinueWith(_ => _sound.PlayDeploy());
 
@@ -451,6 +491,7 @@ public partial class MainWindow : Window
             }
         }
 
+        RefreshCards();
         UpdateBannerVisual();
     }
 
@@ -459,6 +500,7 @@ public partial class MainWindow : Window
     /// </summary>
     private async void LaunchArmedStratagem(StratagemItemViewModel item, double? elapsedSeconds)
     {
+        if (item.IsGroup) return;
         _lastDeployTick = Environment.TickCount64;
         _sound.PlayLaser();
         item.IsCandidate = true;
@@ -468,10 +510,12 @@ public partial class MainWindow : Window
             ? $"⚡ {elapsedSeconds.Value:F2}s"
             : "⚡ DEPLOY";
 
+        item.StatusText = "正在启动";
         bool ok = _vault.LaunchRecord(item.ToRecord(), out string? error);
         if (!ok && !string.IsNullOrEmpty(error))
         {
             item.DeployTimeText = "FAILED";
+            item.StatusText = "启动失败";
             ShowTemporaryBanner(error, isError: true);
         }
         else
@@ -481,7 +525,7 @@ public partial class MainWindow : Window
             // 真实搓球呼叫成功：计入生涯积分并在桌面中下方弹出滚动加分气泡
             if (elapsedSeconds.HasValue)
             {
-                var record = _careerStats.RecordDeploy(item.DisplayName, item.Sequence.Count, elapsedSeconds.Value);
+                var record = _careerStats.RecordDeploy(item.DisplayName, item.Sequence.Count + (_items.FirstOrDefault(i => i.Id == item.GroupId)?.Sequence.Count ?? 0), elapsedSeconds.Value);
                 ShowDeployToast(record.AppName, record.KeyCount, record.ElapsedSeconds, record.Score);
                 _careerBoard?.RefreshView();
             }
@@ -507,34 +551,168 @@ public partial class MainWindow : Window
             }
             foreach (var entry in _items)
             {
-                entry.UpdateMatchState(_inputBuffer, _isCtrlActive);
+                entry.UpdateMatchState(_inputBuffer, _isCtrlActive && entry.GroupId == _activeGroup?.Id);
             }
         }
     }
 
     #endregion
 
-    #region 拖放收纳与返还
+    #region 拖放与移除
 
-    private void Window_DragEnter(object sender, System.Windows.DragEventArgs e)
+    private StratagemItemViewModel? _pendingDrag;
+    private StratagemItemViewModel? _draggedItem;
+    private double _dragStartY;
+
+    private void Card_MouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop))
-        {
-            e.Effects = System.Windows.DragDropEffects.Move;
-            DropOverlay.Visibility = Visibility.Visible;
-        }
-        else
-        {
-            e.Effects = System.Windows.DragDropEffects.None;
-        }
+        if (_isCtrlActive || _items.Count < 2 || !StratagemList.CaptureMouse()) return;
+        _pendingDrag = (StratagemItemViewModel)((FrameworkElement)sender).DataContext;
+        _dragStartY = e.GetPosition(ListScrollViewer).Y;
         e.Handled = true;
+    }
+
+    private void List_MouseUp(object sender, MouseButtonEventArgs e) => StratagemList.ReleaseMouseCapture();
+    private void List_LostCapture(object sender, System.Windows.Input.MouseEventArgs e) => _pendingDrag = null;
+
+    private void List_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (_pendingDrag == null || e.LeftButton != MouseButtonState.Pressed ||
+            Math.Abs(e.GetPosition(ListScrollViewer).Y - _dragStartY) < SystemParameters.MinimumVerticalDragDistance) return;
+
+        _draggedItem = _pendingDrag;
+        StratagemList.ReleaseMouseCapture();
+        try
+        {
+            System.Windows.DragDrop.DoDragDrop(StratagemList,
+                new System.Windows.DataObject("DemocracyTile.Sort", _draggedItem.Id), System.Windows.DragDropEffects.Move);
+        }
+        finally
+        {
+            _draggedItem = null;
+            DropOverlay.Visibility = Visibility.Collapsed;
+            InsertLine.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private int InsertionIndex(double y)
+    {
+        double edge = 0;
+        int slot = 0;
+        for (int i = 0; i < StratagemList.Items.Count; i++)
+        {
+            var card = (StratagemItemViewModel)StratagemList.Items[i];
+            if (card.GroupId != _draggedItem!.GroupId) continue;
+            var row = (FrameworkElement)StratagemList.ItemContainerGenerator.ContainerFromIndex(i);
+            edge = row.TranslatePoint(default, ListScrollViewer).Y;
+            if (y < edge + row.ActualHeight / 2) return MarkInsertion(slot, edge);
+            slot++;
+            edge += row.ActualHeight;
+        }
+        return MarkInsertion(slot, edge);
+    }
+
+    private int MarkInsertion(int index, double edge)
+    {
+        InsertLine.Margin = new Thickness(0, Math.Clamp(edge - 4, 0, Math.Max(0, ListScrollViewer.ActualHeight - 3)), 0, 0);
+        InsertLine.Visibility = Visibility.Visible;
+        return index;
+    }
+
+    private StratagemItemViewModel? DropGroup(System.Windows.DragEventArgs e)
+    {
+        if (_draggedItem?.IsGroup == true || !ListScrollViewer.IsVisible) return null;
+        var point = e.GetPosition(ListScrollViewer);
+        if (ListScrollViewer.InputHitTest(point) is not DependencyObject hit ||
+            ItemsControl.ContainerFromElement(StratagemList, hit) is not FrameworkElement row ||
+            row.DataContext is not StratagemItemViewModel { IsGroup: true } group ||
+            group.Id == _draggedItem?.GroupId) return null;
+
+        // Leave the upper and lower edges available for reordering existing cards.
+        double top = row.TranslatePoint(default, ListScrollViewer).Y;
+        double height = row.ActualHeight - 6;
+        double edge = _draggedItem == null ? 0 : 10;
+        if (point.Y < top + edge || point.Y > top + height - edge) return null;
+        double start = Math.Max(0, top);
+        DropOverlay.Margin = new Thickness(0, start, 0, 0);
+        DropOverlay.Height = Math.Max(0, Math.Min(ListScrollViewer.ActualHeight, top + height) - start);
+        DropHint.Text = $"松开加入「{group.DisplayName}」";
+        return group;
+    }
+
+    private string? GroupConflict(StratagemItemViewModel card, StratagemItemViewModel group)
+    {
+        if (card.GroupId == group.Id) return $"「{card.DisplayName}」已在该合集内";
+        return SequenceGenerator.HasPrefixConflict(card.Sequence, Members(group.Id).Select(i => i.Sequence))
+            ? $"「{card.DisplayName}」指令冲突，请先修改代码" : null;
+    }
+
+    private void List_DragOver(object sender, System.Windows.DragEventArgs e)
+    {
+        if (_draggedItem == null) return;
+        double y = e.GetPosition(ListScrollViewer).Y;
+        if (y < 20) ListScrollViewer.LineUp();
+        else if (y > ListScrollViewer.ActualHeight - 20) ListScrollViewer.LineDown();
+        bool grouping = DropGroup(e) != null;
+        DropOverlay.Visibility = grouping ? Visibility.Visible : Visibility.Collapsed;
+        if (grouping) InsertLine.Visibility = Visibility.Collapsed;
+        else InsertionIndex(y);
+        e.Effects = System.Windows.DragDropEffects.Move;
+        e.Handled = true;
+    }
+
+    private void List_DragLeave(object sender, System.Windows.DragEventArgs e)
+    {
+        if (_draggedItem == null) return;
+        DropOverlay.Visibility = Visibility.Collapsed;
+        InsertLine.Visibility = Visibility.Collapsed;
+        e.Handled = true;
+    }
+
+    private void List_Drop(object sender, System.Windows.DragEventArgs e)
+    {
+        if (_draggedItem == null) return;
+        e.Handled = true;
+        e.Effects = System.Windows.DragDropEffects.Move;
+        if (DropGroup(e) is { } group)
+        {
+            if (GroupConflict(_draggedItem, group) is string error)
+            {
+                ShowTemporaryBanner(error, true);
+                e.Effects = System.Windows.DragDropEffects.None;
+                return;
+            }
+            var previous = _draggedItem.GroupId;
+            _draggedItem.GroupId = group.Id;
+            if (PersistCurrentRecords())
+            {
+                RefreshLayoutState();
+                ShowTemporaryBanner($"已加入「{group.DisplayName}」", false);
+            }
+            else
+            {
+                _draggedItem.GroupId = previous;
+                e.Effects = System.Windows.DragDropEffects.None;
+            }
+            return;
+        }
+        var siblings = Members(_draggedItem.GroupId).ToList();
+        int from = siblings.IndexOf(_draggedItem);
+        int to = InsertionIndex(e.GetPosition(ListScrollViewer).Y);
+        if (to > from) to--;
+        if (from < 0 || from == to) return;
+        from = _items.IndexOf(_draggedItem);
+        to = _items.IndexOf(siblings[to]);
+        _items.Move(from, to);
+        if (!PersistCurrentRecords()) _items.Move(to, from);
+        RefreshCards();
     }
 
     private void Window_DragOver(object sender, System.Windows.DragEventArgs e)
     {
-        e.Effects = e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop)
-            ? System.Windows.DragDropEffects.Move
-            : System.Windows.DragDropEffects.None;
+        bool files = e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop);
+        e.Effects = files ? System.Windows.DragDropEffects.Copy : System.Windows.DragDropEffects.None;
+        DropOverlay.Visibility = files && DropGroup(e) != null ? Visibility.Visible : Visibility.Collapsed;
         e.Handled = true;
     }
 
@@ -557,29 +735,55 @@ public partial class MainWindow : Window
             return;
         }
 
+        e.Handled = true;
+        e.Effects = System.Windows.DragDropEffects.Copy;
+        var group = DropGroup(e);
         int addedCount = 0;
+        var moved = new Dictionary<StratagemItemViewModel, string?>();
         string? lastError = null;
 
         foreach (string file in files)
         {
+            if (group != null && _items.FirstOrDefault(i => string.Equals(i.OriginalPath, file, StringComparison.OrdinalIgnoreCase)) is { } existing)
+            {
+                if (GroupConflict(existing, group) is string conflict) lastError = conflict;
+                else
+                {
+                    moved.Add(existing, existing.GroupId);
+                    existing.GroupId = group.Id;
+                }
+                continue;
+            }
             var existingRecords = _items.Select(i => i.ToRecord());
-            var record = _vault.CaptureShortcut(file, existingRecords, out string? error);
+            var record = _vault.CaptureShortcut(file, existingRecords, group?.Id, out string? error);
             if (record == null)
             {
                 lastError = error;
                 continue;
             }
 
-            var icon = IconExtractor.ExtractLargeIcon(_vault.GetActiveFilePath(record));
+            var icon = record.IsGroup ? null : IconExtractor.ExtractLargeIcon(_vault.GetActiveFilePath(record));
             _items.Add(new StratagemItemViewModel(record, icon));
             addedCount++;
         }
 
-        if (addedCount > 0)
+        if (addedCount + moved.Count > 0)
         {
-            PersistCurrentRecords();
+            if (!PersistCurrentRecords())
+            {
+                foreach (var (card, previous) in moved) card.GroupId = previous;
+                while (addedCount-- > 0)
+                {
+                    var card = _items[^1];
+                    _items.RemoveAt(_items.Count - 1);
+                    try { _vault.RemoveBackup(card.ToRecord()); }
+                    catch (Exception ex) { ShowTemporaryBanner(ex.Message, true); }
+                }
+                return;
+            }
             RefreshLayoutState();
             _sound.PlayDock();
+            if (group != null) ShowTemporaryBanner($"已将 {addedCount + moved.Count} 张卡片加入「{group.DisplayName}」", false);
         }
 
         if (!string.IsNullOrEmpty(lastError))
@@ -588,32 +792,34 @@ public partial class MainWindow : Window
         }
     }
 
-    private void PersistCurrentRecords()
+    private bool PersistCurrentRecords()
     {
-        _vault.SaveRecords(_items.Select(i => i.ToRecord()));
+        try
+        {
+            _vault.SaveRecords(_items.Select(i => i.ToRecord()));
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ShowTemporaryBanner("保存失败：" + ex.Message, true);
+            return false;
+        }
     }
 
-    private void RestoreSingleItem(StratagemItemViewModel item)
+    private void RemoveSingleItem(StratagemItemViewModel item)
     {
-        if (!_vault.RestoreRecord(item.ToRecord(), out string? error))
+        int index = _items.IndexOf(item);
+        _items.Remove(item);
+        if (!PersistCurrentRecords())
         {
-            if (!string.IsNullOrEmpty(error))
-            {
-                ShowTemporaryBanner(error, isError: true);
-            }
+            _items.Insert(index, item);
             return;
         }
-
-        _items.Remove(item);
-        PersistCurrentRecords();
+        if (_armedStratagem == item) _armedStratagem = null;
         RefreshLayoutState();
+        try { _vault.RemoveBackup(item.ToRecord()); }
+        catch (Exception ex) { ShowTemporaryBanner("副本清理失败：" + ex.Message, true); }
         _sound.PlayDock();
-    }
-
-    private void RestoreAllOnExit()
-    {
-        if (_items.Count == 0) return;
-        _vault.RestoreAll(_items.Select(i => i.ToRecord()));
     }
 
     #endregion
@@ -622,56 +828,56 @@ public partial class MainWindow : Window
 
     private void RefreshLayoutState()
     {
+        RefreshCards();
         bool hasItems = _items.Count > 0;
         EmptyStatePanel.Visibility = hasItems ? Visibility.Collapsed : Visibility.Visible;
         ListScrollViewer.Visibility = hasItems ? Visibility.Visible : Visibility.Collapsed;
-        FooterCountText.Text = $"已收纳 {_items.Count} 项 · 关闭自动返还";
         UpdateBannerVisual();
     }
 
+    private int _bannerRevision;
     private void UpdateBannerVisual()
     {
-        if (_armedStratagem != null)
-        {
-            CtrlBanner.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x38, 0xE5, 0x7A));
-            CtrlBannerText.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x0B, 0x16, 0x10));
-            CtrlBannerText.Text = $"▶ 已就绪 — 松开 CTRL 投掷呼叫 [{_armedStratagem.DisplayName}]";
-            RootBorder.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x38, 0xE5, 0x7A));
-        }
-        else if (_isCtrlActive && _items.Count > 0)
-        {
-            bool instantWasd = _isWindowFocused || _globalWasdLocked ||
-                               (_lastDeployTick > 0 && Environment.TickCount64 - _lastDeployTick <= 8000);
-            CtrlBanner.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0xE8, 0x1F));
-            CtrlBannerText.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x11, 0x14, 0x18));
-            CtrlBannerText.Text = instantWasd
-                ? "⚡ 战略链路已连接 — 输入 WASD / 方向键"
-                : "⚡ 战略链路已连接 — 输入 方向键（长按支持 WASD）";
-            RootBorder.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0xE8, 0x1F));
-        }
-        else
-        {
-            CtrlBanner.Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x22, 0xFF, 0xE8, 0x1F));
-            CtrlBannerText.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xC8, 0xD0, 0xDC));
-            CtrlBannerText.Text = _globalWasdLocked
-                ? "全局 WASD 已锁定：按住 CTRL + WASD / 方向键呼叫"
-                : "按住 CTRL + 方向键 / 长按 WASD 呼叫支援";
-            RootBorder.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x88, 0xFF, 0xE8, 0x1F));
-        }
+        if (_isClosing) return;
+        _bannerRevision++;
+        // Command/ready state lives on the matching card, never in a second HUD prompt.
+        CtrlBanner.Visibility = Visibility.Collapsed;
     }
 
     private async void ShowTemporaryBanner(string message, bool isError)
     {
-        CtrlBanner.Background = isError
-            ? new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xCC, 0xA8, 0x24, 0x24))
-            : new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xCC, 0xFF, 0xE8, 0x1F));
-        CtrlBannerText.Foreground = isError
-            ? System.Windows.Media.Brushes.White
-            : System.Windows.Media.Brushes.Black;
+        if (_isClosing) return;
+        int revision = ++_bannerRevision;
+        CtrlBanner.Visibility = Visibility.Visible;
+        CtrlBannerText.Foreground = isError ? System.Windows.Media.Brushes.Salmon : System.Windows.Media.Brushes.LightYellow;
         CtrlBannerText.Text = message;
-
         await Task.Delay(2400);
-        UpdateBannerVisual();
+        if (revision == _bannerRevision) UpdateBannerVisual();
+    }
+
+    private void CancelCall()
+    {
+        // Cancelling on a newly blocked foreground app must never deploy an armed card.
+        Dispatcher.BeginInvoke(() =>
+        {
+            _armedStratagem = null;
+            _armedElapsedSeconds = null;
+            _activeGroup = null;
+            _isCtrlActive = false;
+            _panelManuallyExpanded = false;
+            UpdatePanelVisibility();
+            _inputBuffer.Clear();
+            _comboStopwatch.Reset();
+            foreach (var item in _items)
+            {
+                item.IsActivated = false;
+                item.UpdateMatchState([], false);
+            }
+            RefreshCards();
+            UpdateTopmost();
+            UpdateBannerVisual();
+            if (_isMinimizedToTray) Hide();
+        });
     }
 
     private void ToggleClickThrough(bool enable)
@@ -685,15 +891,24 @@ public partial class MainWindow : Window
             _trayClickThroughItem.Checked = enable;
         }
 
-        FooterModeText.Text = enable ? "穿透中（托盘可恢复）" : "右键单项可管理";
+
     }
 
-    private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    private void RememberPosition()
     {
-        if (e.ButtonState == MouseButtonState.Pressed)
-        {
-            DragMove();
-        }
+        var origin = PointToScreen(default);
+        _settings.Data.WindowX = (int)Math.Round(origin.X);
+        _settings.Data.WindowY = (int)Math.Round(origin.Y);
+        try { _settings.Save(); }
+        catch (Exception ex) { ShowTemporaryBanner("位置保存失败：" + ex.Message, true); }
+    }
+
+    private void UpdateTopmost()
+    {
+        bool pinned = _settings.Data.AlwaysOnTop || _isCtrlActive;
+        if (Topmost == pinned) return;
+        Topmost = pinned;
+        if (!pinned && !IsActive && IsVisible) WindowHelper.LowerWithoutActivation(this);
     }
 
     private void ShowDeployToast(string appName, int keyCount, double elapsedSeconds, int score)
@@ -741,34 +956,70 @@ public partial class MainWindow : Window
         _careerBoard.Show();
     }
 
-    private void WasdLockBtn_Click(object sender, RoutedEventArgs e)
+    private void Settings_Click(object sender, RoutedEventArgs e) => OpenSettings();
+
+    private void Header_RightClick(object sender, MouseButtonEventArgs e)
     {
-        _globalWasdLocked = !_globalWasdLocked;
-        WasdLockBtn.Opacity = _globalWasdLocked ? 1.0 : 0.55;
-        WasdLockBtn.Background = _globalWasdLocked
-            ? new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0xE8, 0x1F))
-            : new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x26, 0xFF, 0xFF, 0xFF));
-        WasdLockBtn.Foreground = _globalWasdLocked
-            ? new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x11, 0x14, 0x18))
-            : new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xDC, 0xE2, 0xEC));
+        e.Handled = true;
+        OpenSettings();
+    }
+
+    private void OpenSettings()
+    {
+        if (_isEditingSequence || _isCtrlActive) return;
+        _isEditingSequence = true;
+        bool career = false;
+        try
+        {
+            var dialog = new SettingsWindow(_settings);
+            dialog.PreviewHud += ApplyHudAppearance;
+            if (IsVisible) dialog.Owner = this;
+            dialog.ShowDialog();
+            career = dialog.ShowCareer;
+        }
+        finally
+        {
+            _isEditingSequence = false;
+            ApplySettings();
+        }
+        if (career) OpenCareerBoard();
+    }
+
+    private void ApplyHudAppearance(double scale, double curve, double gray, double opacity, double frost)
+    {
+        scale = double.IsFinite(scale) ? Math.Clamp(scale, .5, 1.8) : 1;
+        curve = double.IsFinite(curve) ? Math.Clamp(curve, 0, 1) : 0;
+        HudZoom.ScaleX = HudZoom.ScaleY = scale;
+        HeaderCurve.AngleY = PanelCurve.AngleY = 8 * curve;
+        gray = double.IsFinite(gray) ? Math.Clamp(gray, 0, 1) : .2;
+        opacity = double.IsFinite(opacity) ? Math.Clamp(opacity, 0, 1) : .8;
+        frost = double.IsFinite(frost) ? Math.Clamp(frost, 0, 1) : .5;
+        // Draw material only on the two HUD surfaces. Native whole-window acrylic and
+        // HWND regions break layered-window alpha/clipping on the user's Windows setup.
+        System.Windows.Media.Color Tone(double value) => System.Windows.Media.Color.FromArgb(
+            (byte)Math.Round(opacity * 255),
+            (byte)Math.Round(Math.Clamp(value, 0, 1) * 255),
+            (byte)Math.Round(Math.Clamp(value, 0, 1) * 255),
+            (byte)Math.Round(Math.Clamp(value, 0, 1) * 255));
+        var material = new LinearGradientBrush(Tone(gray + .07 * frost), Tone(gray - .035 * frost), 90);
+        material.Freeze();
+        Resources["Glass"] = material;
+        HeaderSurface.Background = material;
+        CtrlBanner.Background = material;
+    }
+
+    private void ApplySettings()
+    {
+        var data = _settings.Data;
+        UpdateTopmost();
+        if (_keyboardHook != null) data.Trigger = _keyboardHook.SetTrigger(data.Trigger);
+        _sound.IsEnabled = data.Sound;
+        _globalWasdLocked = data.GlobalWasd;
+        _programFilter?.Dispose();
+        _programFilter = new ProgramFilter(data.Blocklist ?? []);
+        ApplyHudAppearance(data.HudScale, data.Curvature, data.HudGray, data.HudOpacity, data.HudFrost);
+        ToggleClickThrough(data.ClickThrough);
         UpdateBannerVisual();
-    }
-
-    private void CareerBtn_Click(object sender, RoutedEventArgs e)
-    {
-        OpenCareerBoard();
-    }
-
-    private void ClickThroughBtn_Click(object sender, RoutedEventArgs e)
-    {
-        ToggleClickThrough(!_isClickThrough);
-    }
-
-    private void SoundBtn_Click(object sender, RoutedEventArgs e)
-    {
-        _sound.IsEnabled = !_sound.IsEnabled;
-        SoundBtn.Content = _sound.IsEnabled ? "♪" : "×";
-        SoundBtn.Opacity = _sound.IsEnabled ? 1.0 : 0.45;
     }
 
     private void MinimizeToTray()
@@ -783,7 +1034,7 @@ public partial class MainWindow : Window
             _trayIcon.ShowBalloonTip(
                 2200,
                 "DemocracyTile 已最小化",
-                "按住 Ctrl 仍可随时临时呼出搓球，双击右下角托盘图标可还原常驻。",
+                $"按住 {_settings.Data.Trigger} 仍可随时临时呼出搓球，双击右下角托盘图标可还原常驻。",
                 Forms.ToolTipIcon.Info);
         }
     }
@@ -792,7 +1043,12 @@ public partial class MainWindow : Window
     {
         _isMinimizedToTray = false;
         _autoHideVersion++;
-        if (_isClickThrough) ToggleClickThrough(false);
+        if (_isClickThrough)
+        {
+            _settings.Data.ClickThrough = false;
+            ToggleClickThrough(false);
+            try { _settings.Save(); } catch (Exception ex) { ShowTemporaryBanner(ex.Message, true); }
+        }
         Show();
         Activate();
     }
@@ -821,13 +1077,9 @@ public partial class MainWindow : Window
 
     private static StratagemItemViewModel? GetItemFromMenu(object sender)
     {
-        if (sender is MenuItem menuItem &&
-            menuItem.Parent is ContextMenu menu &&
-            menu.PlacementTarget is FrameworkElement element &&
-            element.Tag is StratagemItemViewModel vm)
-        {
-            return vm;
-        }
+        if (sender is FrameworkElement { DataContext: StratagemItemViewModel card }) return card;
+        if (sender is MenuItem item && ItemsControl.ItemsControlFromItemContainer(item) is ContextMenu menu
+            && menu.PlacementTarget is FrameworkElement { DataContext: StratagemItemViewModel target }) return target;
         return null;
     }
 
@@ -842,7 +1094,7 @@ public partial class MainWindow : Window
 
     private void EditSequenceBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement fe && fe.Tag is StratagemItemViewModel vm)
+        if (sender is FrameworkElement { DataContext: StratagemItemViewModel vm })
         {
             OpenSequenceEditor(vm);
         }
@@ -859,6 +1111,9 @@ public partial class MainWindow : Window
 
     private void OpenSequenceEditor(StratagemItemViewModel vm)
     {
+        if (_isEditingSequence) return;
+        _isCtrlActive = false;
+        UpdateTopmost();
         _isEditingSequence = true;
         _inputBuffer.Clear();
         _comboStopwatch.Reset();
@@ -866,19 +1121,26 @@ public partial class MainWindow : Window
 
         try
         {
-            var editor = new SequenceEditorWindow(vm, _items, _sound)
+            var editor = new SequenceEditorWindow(vm, Members(vm.GroupId), _sound)
             {
                 Owner = this
             };
             if (editor.ShowDialog() == true && editor.ResultSequence.Count > 0)
             {
+                var previous = vm.Sequence.ToList();
+                int previousCooldown = vm.CooldownSeconds;
                 vm.UpdateSequence(editor.ResultSequence);
                 vm.CooldownSeconds = editor.ResultCooldownSeconds;
                 if (vm.CooldownSeconds == 0)
                 {
                     vm.ClearCooldown();
                 }
-                PersistCurrentRecords();
+                if (!PersistCurrentRecords())
+                {
+                    vm.UpdateSequence(previous);
+                    vm.CooldownSeconds = previousCooldown;
+                }
+                RefreshCards();
                 _sound.PlayDock();
             }
         }
@@ -892,9 +1154,9 @@ public partial class MainWindow : Window
     private void MenuRegenerate_Click(object sender, RoutedEventArgs e)
     {
         var vm = GetItemFromMenu(sender);
-        if (vm == null) return;
+        if (vm == null || _isCtrlActive) return;
 
-        var otherSequences = _items
+        var otherSequences = Members(vm.GroupId)
             .Where(i => i.Id != vm.Id)
             .Select(i => (IReadOnlyList<StratagemDirection>)i.Sequence);
 
@@ -903,138 +1165,28 @@ public partial class MainWindow : Window
         _sound.PlayStep(3);
     }
 
-    private void MenuRestoreOne_Click(object sender, RoutedEventArgs e)
+    private void MenuRemoveOne_Click(object sender, RoutedEventArgs e)
     {
         var vm = GetItemFromMenu(sender);
         if (vm != null)
         {
-            RestoreSingleItem(vm);
+            if (_isCtrlActive) return;
+            if (vm.IsGroup) SaveGroup(vm, vm.DisplayName, null);
+            else RemoveSingleItem(vm);
         }
     }
 
     #endregion
 
-    #region 退出与返还兜底
-
     protected override void OnClosing(CancelEventArgs e)
     {
-        if (!_restoreCompleted && _items.Count > 0)
-        {
-            e.Cancel = true;
-            if (!_isRestoringAsync)
-            {
-                BeginGracefulClosingRestore();
-            }
-            return;
-        }
-
-        _isClosing = true;
-        CleanupAndRestore();
         base.OnClosing(e);
-    }
-
-    private async void BeginGracefulClosingRestore()
-    {
-        _isRestoringAsync = true;
+        if (e.Cancel) return;
+        _isClosing = true;
+        StopPanelAnimation();
         _cooldownTimer.Stop();
-        _keyboardHook?.Dispose();
-        _keyboardHook = null;
-
-        // 若处于最小化或鼠标穿透模式，先恢复可见不透明以展示“正在恢复超级图标，坚持住...”
-        _isMinimizedToTray = false;
-        if (Visibility != Visibility.Visible)
-        {
-            Show();
-        }
-        if (_isClickThrough)
-        {
-            ToggleClickThrough(false);
-        }
-
-        ClosingOverlay.Visibility = Visibility.Visible;
-        var recordsSnapshot = _items.Select(i => i.ToRecord()).ToList();
-        int total = recordsSnapshot.Count;
-        ClosingProgressText.Text = $"准备恢复 {total} 个超级图标";
-
-        // 省略号动态跳动计时器
-        int dotStep = 0;
-        var dotTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(260) };
-        dotTimer.Tick += (_, _) =>
-        {
-            dotStep = (dotStep % 3) + 1;
-            ClosingTitleText.Text = "正在恢复超级图标，坚持住" + new string('.', dotStep);
-        };
-        dotTimer.Start();
-
-        var remaining = new List<StratagemRecord>();
-        var restoredForPosition = new List<StratagemRecord>();
-        await Task.Run(() =>
-        {
-            // 第一阶段：先批量取消隐藏/归还文件，速度更快
-            for (int idx = 0; idx < recordsSnapshot.Count; idx++)
-            {
-                var rec = recordsSnapshot[idx];
-                Dispatcher.Invoke(() =>
-                {
-                    ClosingProgressText.Text = $"正在恢复 ({idx + 1}/{total})：{rec.DisplayName}";
-                });
-
-                if (_vault.RestoreRecord(rec, out _, restoreDesktopPosition: false))
-                {
-                    if (rec.HasDesktopPosition)
-                    {
-                        restoredForPosition.Add(rec);
-                    }
-                }
-                else
-                {
-                    remaining.Add(rec);
-                }
-            }
-
-            // 第二阶段：待桌面刷新出图标后，统一精准放回原始像素坐标
-            if (restoredForPosition.Count > 0)
-            {
-                Dispatcher.Invoke(() =>
-                {
-                    ClosingProgressText.Text = $"正在将 {restoredForPosition.Count} 个图标精准归位...";
-                });
-
-                foreach (var rec in restoredForPosition)
-                {
-                    _vault.RestoreDesktopPositionOnly(rec);
-                }
-            }
-
-            _vault.SaveRecords(remaining);
-        });
-
-        dotTimer.Stop();
-        _items.Clear();
-        _restoreCompleted = true;
-        _isRestoringAsync = false;
-        Close();
-    }
-
-    private void OnSessionEnding(object sender, SessionEndingEventArgs e)
-    {
-        CleanupAndRestore();
-    }
-
-    private void OnProcessExit(object? sender, EventArgs e)
-    {
-        if (!_isClosing && !_restoreCompleted)
-        {
-            RestoreAllOnExit();
-        }
-    }
-
-    private void CleanupAndRestore()
-    {
-        SystemEvents.SessionEnding -= OnSessionEnding;
-        AppDomain.CurrentDomain.ProcessExit -= OnProcessExit;
-
-        _cooldownTimer.Stop();
+        _suppressionTimer.Stop();
+        _programFilter?.Dispose();
         _activeToast?.Close();
         _activeToast = null;
         _careerBoard?.Close();
@@ -1052,11 +1204,5 @@ public partial class MainWindow : Window
             _trayIcon = null;
         }
 
-        if (!_restoreCompleted)
-        {
-            RestoreAllOnExit();
-        }
     }
-
-    #endregion
 }

@@ -1,493 +1,116 @@
-<Window x:Class="DemocracyCT.MainWindow"
-        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:models="clr-namespace:DemocracyCT.Models"
-        Title="DemocracyTile - 民主磁贴"
-        Width="368"
-        SizeToContent="Height"
-        MinHeight="160"
-        MaxHeight="720"
-        WindowStyle="None"
-        AllowsTransparency="True"
-        Background="Transparent"
-        Topmost="True"
-        ShowInTaskbar="False"
-        ResizeMode="NoResize"
-        AllowDrop="True"
-        DragEnter="Window_DragEnter"
-        DragOver="Window_DragOver"
-        DragLeave="Window_DragLeave"
-        Drop="Window_Drop">
-
+﻿<Window x:Class="DemocracyCT.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:models="clr-namespace:DemocracyCT.Models"
+        Title="DemocracyTile - 民主磁贴" SizeToContent="WidthAndHeight" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        WindowStartupLocation="Manual" ShowInTaskbar="False" ResizeMode="NoResize" AllowDrop="True"
+        DragEnter="Window_DragOver" DragOver="Window_DragOver" DragLeave="Window_DragLeave" Drop="Window_Drop">
     <Window.Resources>
-        <!-- 黄黑战术警示斜纹 -->
-        <DrawingBrush x:Key="HazardStripeBrush" TileMode="Tile" Viewport="0,0,14,14" ViewportUnits="Absolute">
-            <DrawingBrush.Drawing>
-                <DrawingGroup>
-                    <GeometryDrawing Brush="#181C22">
-                        <GeometryDrawing.Geometry>
-                            <RectangleGeometry Rect="0,0,14,14"/>
-                        </GeometryDrawing.Geometry>
-                    </GeometryDrawing>
-                    <GeometryDrawing Brush="#FFE81F">
-                        <GeometryDrawing.Geometry>
-                            <PathGeometry Figures="M 0,14 L 7,14 L 14,7 L 14,0 Z M 0,7 L 7,0 L 0,0 Z"/>
-                        </GeometryDrawing.Geometry>
-                    </GeometryDrawing>
-                </DrawingGroup>
-            </DrawingBrush.Drawing>
-        </DrawingBrush>
-
-        <!-- 标题栏紧凑按钮样式 -->
-        <Style x:Key="HudIconButton" TargetType="Button">
-            <Setter Property="Width" Value="22"/>
-            <Setter Property="Height" Value="22"/>
-            <Setter Property="Margin" Value="2,0,0,0"/>
-            <Setter Property="Background" Value="#26FFFFFF"/>
-            <Setter Property="Foreground" Value="#DCE2EC"/>
-            <Setter Property="BorderBrush" Value="#44FFE81F"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="FontSize" Value="11"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="2">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#FFE81F"/>
-                                <Setter Property="Foreground" Value="#111418"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
+        <LinearGradientBrush x:Key="Glass" StartPoint="0,0" EndPoint="0.75,1">
+            <GradientStop Color="#BC3C3D35" Offset="0"/><GradientStop Color="#D3282B28" Offset="0.46"/><GradientStop Color="#C82B2D29" Offset="1"/>
+        </LinearGradientBrush>
+        <Style x:Key="Plain" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/><Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#FFFDEB"/>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+                <Border x:Name="Surface" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="#448F9378"/></Trigger></ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value></Setter>
         </Style>
-
-        <!-- 矢量胖箭头模板（未输入为暗灰，命中点亮为纯白） -->
         <DataTemplate DataType="{x:Type models:ArrowStepViewModel}">
-            <Grid Width="22" Height="22" Margin="0,0,4,0">
-                <Path x:Name="ArrowPath"
-                      Data="M 10,1 L 19.5,10.8 L 14.6,10.8 L 14.6,19 L 5.4,19 L 5.4,10.8 L 0.5,10.8 Z"
-                      Fill="#5A626E"
-                      Stretch="Uniform"
-                      Width="19"
-                      Height="19"
-                      RenderTransformOrigin="0.5,0.5">
-                    <Path.RenderTransform>
-                        <RotateTransform Angle="{Binding RotationAngle}"/>
-                    </Path.RenderTransform>
+            <Grid Width="23" Height="22" Margin="0,0,3,0">
+                <Path x:Name="Arrow" Data="M 10,0 L 20,11 H 15 V 20 H 5 V 11 H 0 Z" Fill="#D4D4C3" RenderTransformOrigin="0.5,0.5" Width="20" Height="20">
+                    <Path.RenderTransform><RotateTransform Angle="{Binding RotationAngle}"/></Path.RenderTransform>
                 </Path>
             </Grid>
             <DataTemplate.Triggers>
-                <DataTrigger Binding="{Binding IsMatched}" Value="True">
-                    <Setter TargetName="ArrowPath" Property="Fill" Value="#FFFFFF"/>
-                    <Setter TargetName="ArrowPath" Property="Effect">
-                        <Setter.Value>
-                            <DropShadowEffect Color="#FFFFFF" BlurRadius="7" ShadowDepth="0" Opacity="0.75"/>
-                        </Setter.Value>
-                    </Setter>
-                </DataTrigger>
-                <DataTrigger Binding="{Binding IsError}" Value="True">
-                    <Setter TargetName="ArrowPath" Property="Fill" Value="#FF4D4D"/>
-                </DataTrigger>
+                <DataTrigger Binding="{Binding IsMatched}" Value="True"><Setter TargetName="Arrow" Property="Fill" Value="#FFE74A"/></DataTrigger>
+                <DataTrigger Binding="{Binding IsError}" Value="True"><Setter TargetName="Arrow" Property="Fill" Value="#FF7563"/></DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
     </Window.Resources>
-
-    <!-- 外框容器 -->
-    <Border x:Name="RootBorder"
-            Margin="6"
-            Background="#DF0F1319"
-            BorderBrush="#88FFE81F"
-            BorderThickness="1.5"
-            CornerRadius="3">
-        <Border.Effect>
-            <DropShadowEffect Color="#000000" BlurRadius="14" ShadowDepth="2" Opacity="0.65"/>
-        </Border.Effect>
-
-        <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="4"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
-                <RowDefinition Height="Auto"/>
-            </Grid.RowDefinitions>
-
-            <!-- 顶部黄黑警示条 -->
-            <Rectangle Grid.Row="0" Fill="{StaticResource HazardStripeBrush}"/>
-
-            <!-- 标题栏（可拖动窗口） -->
-            <Border Grid.Row="1"
-                    Background="#E8141922"
-                    BorderBrush="#33FFE81F"
-                    BorderThickness="0,0,0,1"
-                    Padding="10,7,8,7"
-                    MouseLeftButtonDown="Header_MouseLeftButtonDown">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-
-                    <!-- 战术状态灯 -->
-                    <Border x:Name="StatusDot"
-                            Grid.Column="0"
-                            Width="8" Height="8"
-                            Margin="0,0,8,0"
-                            Background="#FFE81F"
-                            RenderTransformOrigin="0.5,0.5"
-                            VerticalAlignment="Center">
-                        <Border.RenderTransform>
-                            <RotateTransform Angle="45"/>
-                        </Border.RenderTransform>
-                    </Border>
-
-                    <!-- 标题 -->
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock Text="STRATAGEMS // 战略配备"
-                                   Foreground="#FFE81F"
-                                   FontFamily="Segoe UI"
-                                   FontWeight="Bold"
-                                   FontSize="12.5"/>
-                        <TextBlock x:Name="FocusHintText"
-                                   Text="SUPER EARTH DESKTOP TACTICAL HUD"
-                                   Foreground="#7D8898"
-                                   FontFamily="Consolas"
-                                   FontSize="9"/>
-                    </StackPanel>
-
-                    <!-- 工具按钮 -->
-                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button x:Name="WasdLockBtn"
-                                Style="{StaticResource HudIconButton}"
-                                Content="W"
-                                FontWeight="Bold"
-                                Opacity="0.55"
-                                ToolTip="全局 WASD 锁定：点亮后任意窗口按住 Ctrl 均 0ms 启用 WASD（平时支持连搓 8 秒内或长按 Ctrl 0.22s 自动启用）"
-                                Click="WasdLockBtn_Click"/>
-                        <Button x:Name="CareerBtn"
-                                Style="{StaticResource HudIconButton}"
-                                Content="★"
-                                ToolTip="打开生涯计分板"
-                                Click="CareerBtn_Click"/>
-                        <Button x:Name="ClickThroughBtn"
-                                Style="{StaticResource HudIconButton}"
-                                Content="◎"
-                                ToolTip="开启鼠标穿透（可从右下角托盘图标恢复操作）"
-                                Click="ClickThroughBtn_Click"/>
-                        <Button x:Name="SoundBtn"
-                                Style="{StaticResource HudIconButton}"
-                                Content="♪"
-                                ToolTip="切换战术提示音"
-                                Click="SoundBtn_Click"/>
-                        <Button x:Name="MinimizeBtn"
-                                Style="{StaticResource HudIconButton}"
-                                Content="—"
-                                ToolTip="最小化到系统托盘（按住 Ctrl 仍可临时呼出，双击托盘图标还原）"
-                                Click="MinimizeBtn_Click"/>
-                        <Button x:Name="CloseBtn"
-                                Style="{StaticResource HudIconButton}"
-                                Content="✕"
-                                ToolTip="关闭磁贴并返还全部快捷方式"
-                                Click="CloseBtn_Click"/>
-                    </StackPanel>
-                </Grid>
-            </Border>
-
-            <!-- 呼叫模式状态栏 -->
-            <Border x:Name="CtrlBanner"
-                    Grid.Row="2"
-                    Background="#22FFE81F"
-                    BorderBrush="#33FFE81F"
-                    BorderThickness="0,0,0,1"
-                    Padding="10,4">
-                <TextBlock x:Name="CtrlBannerText"
-                           Text="按住 CTRL + 方向键（聚焦时支持 WASD）呼叫支援"
-                           Foreground="#C8D0DC"
-                           FontSize="11"
-                           FontWeight="SemiBold"/>
-            </Border>
-
-            <!-- 主体内容：空状态提示 + 战略配备列表（向下排列） -->
-            <Grid Grid.Row="3" Margin="8,8,8,6">
-                <!-- 空状态空投区 -->
-                <Border x:Name="EmptyStatePanel"
-                        BorderBrush="#55FFE81F"
-                        BorderThickness="1"
-                        Background="#12FFE81F"
-                        CornerRadius="2"
-                        Padding="14,20">
-                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <TextBlock Text="▼ 拖入桌面快捷方式 ▼"
-                                   Foreground="#FFE81F"
-                                   FontSize="13"
-                                   FontWeight="Bold"
-                                   HorizontalAlignment="Center"/>
-                        <TextBlock Text="原位置快捷方式将暂时收纳隐藏&#x0a;关闭本磁贴后自动返还至桌面原位"
-                                   Foreground="#9CA6B4"
-                                   FontSize="11"
-                                   TextAlignment="Center"
-                                   Margin="0,6,0,0"/>
-                    </StackPanel>
-                </Border>
-
-                <!-- 配装向下排列列表 -->
-                <ScrollViewer x:Name="ListScrollViewer"
-                              Visibility="Collapsed"
-                              VerticalScrollBarVisibility="Auto"
-                              MaxHeight="520">
-                    <ItemsControl x:Name="StratagemList">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate DataType="{x:Type models:StratagemItemViewModel}">
-                                <Border x:Name="ItemCard"
-                                        Margin="0,0,0,6"
-                                        Background="#B819202B"
-                                        BorderBrush="#38FFE81F"
-                                        BorderThickness="1"
-                                        CornerRadius="2"
-                                        Padding="0"
-                                        Tag="{Binding}">
-                                    <Border.ContextMenu>
-                                        <ContextMenu>
-                                            <MenuItem Header="⚡ 立即呼叫此应用" Click="MenuLaunch_Click"/>
-                                            <MenuItem Header="⚙ 自定义箭头序列" Click="MenuCustomSequence_Click"/>
-                                            <MenuItem Header="🎲 重新随机箭头序列" Click="MenuRegenerate_Click"/>
-                                            <Separator/>
-                                            <MenuItem Header="↩ 卸载并返还快捷方式" Click="MenuRestoreOne_Click"/>
-                                        </ContextMenu>
-                                    </Border.ContextMenu>
-
-                                    <Grid>
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="Auto"/>
-                                            <RowDefinition Height="4"/>
-                                        </Grid.RowDefinitions>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="4"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
-
-                                        <!-- 左侧战术高亮条 -->
-                                        <Rectangle x:Name="AccentBar"
-                                                   Grid.Row="0"
-                                                   Grid.RowSpan="2"
-                                                   Grid.Column="0"
-                                                   Fill="#88FFE81F"/>
-
-                                        <!-- 应用图标框（含战备冷却灰色方块顺时针转圈擦除蒙层） -->
-                                        <Border Grid.Row="0"
-                                                Grid.Column="1"
-                                                Width="38" Height="38"
-                                                Margin="8,7,9,6"
-                                                Background="#10141B"
-                                                BorderBrush="#44FFE81F"
-                                                BorderThickness="1"
-                                                CornerRadius="2"
-                                                ClipToBounds="True">
-                                            <Grid Width="36" Height="36" ClipToBounds="True">
-                                                <Image Source="{Binding Icon}"
-                                                       Width="28" Height="28"
-                                                       RenderOptions.BitmapScalingMode="HighQuality"/>
-
-                                                <!-- 冷却灰色方块（从中心呈顺时针转圈擦除） -->
-                                                <Path Data="{Binding CooldownOverlayGeometry}"
-                                                      Fill="#CC58606E"
-                                                      IsHitTestVisible="False"/>
-
-                                                <!-- 冷却剩余秒数 -->
-                                                <TextBlock x:Name="CooldownLabel"
-                                                           Text="{Binding CooldownText}"
-                                                           Foreground="#FFFFFF"
-                                                           FontFamily="Consolas"
-                                                           FontSize="11.5"
-                                                           FontWeight="ExtraBold"
-                                                           HorizontalAlignment="Center"
-                                                           VerticalAlignment="Center"
-                                                           Visibility="Collapsed">
-                                                    <TextBlock.Effect>
-                                                        <DropShadowEffect Color="#000000" BlurRadius="4" ShadowDepth="0" Opacity="1"/>
-                                                    </TextBlock.Effect>
-                                                </TextBlock>
-                                            </Grid>
-                                        </Border>
-
-                                        <!-- 应用名 + 箭头序列 + 右侧耗时结算与悬停齿轮 -->
-                                        <StackPanel Grid.Row="0"
-                                                    Grid.Column="2"
-                                                    VerticalAlignment="Center"
-                                                    Margin="0,5,8,5">
-                                            <DockPanel LastChildFill="True">
-                                                <!-- 悬停浮现的齿轮自定义按钮 -->
-                                                <Button x:Name="GearBtn"
-                                                        DockPanel.Dock="Right"
-                                                        Style="{StaticResource HudIconButton}"
-                                                        Content="⚙"
-                                                        Width="22"
-                                                        Height="20"
-                                                        FontSize="12"
-                                                        Margin="5,0,0,0"
-                                                        ToolTip="自定义箭头序列"
-                                                        Tag="{Binding}"
-                                                        Visibility="Collapsed"
-                                                        Click="EditSequenceBtn_Click"/>
-
-                                                <!-- 右侧耗时结算徽章 -->
-                                                <Border x:Name="TimeBadge"
-                                                        DockPanel.Dock="Right"
-                                                        Background="#FFE81F"
-                                                        CornerRadius="2"
-                                                        Padding="5,1"
-                                                        Margin="6,0,0,0"
-                                                        Visibility="Collapsed">
-                                                    <TextBlock Text="{Binding DeployTimeText}"
-                                                               Foreground="#111418"
-                                                               FontFamily="Consolas"
-                                                               FontWeight="ExtraBold"
-                                                               FontSize="10.5"/>
-                                                </Border>
-
-                                                <TextBlock Text="{Binding DisplayName}"
-                                                           Foreground="#F2F5FA"
-                                                           FontSize="12.5"
-                                                           FontWeight="Bold"
-                                                           VerticalAlignment="Center"
-                                                           TextTrimming="CharacterEllipsis"/>
-                                            </DockPanel>
-
-                                            <ItemsControl ItemsSource="{Binding Arrows}" Margin="0,5,0,0">
-                                                <ItemsControl.ItemsPanel>
-                                                    <ItemsPanelTemplate>
-                                                        <StackPanel Orientation="Horizontal"/>
-                                                    </ItemsPanelTemplate>
-                                                </ItemsControl.ItemsPanel>
-                                            </ItemsControl>
-                                        </StackPanel>
-
-                                        <!-- 条目下方：实时搓球进度条 -->
-                                        <ProgressBar x:Name="ComboProgressBar"
-                                                     Grid.Row="1"
-                                                     Grid.Column="1"
-                                                     Grid.ColumnSpan="2"
-                                                     Minimum="0"
-                                                     Maximum="1"
-                                                     Value="{Binding Progress, Mode=OneWay}"
-                                                     Height="4"
-                                                     BorderThickness="0"
-                                                     Background="#1EFFFFFF"
-                                                     Foreground="#FFFFFF">
-                                            <ProgressBar.Template>
-                                                <ControlTemplate TargetType="ProgressBar">
-                                                    <Grid x:Name="TemplateRoot" SnapsToDevicePixels="True">
-                                                        <Rectangle x:Name="PART_Track" Fill="{TemplateBinding Background}"/>
-                                                        <Decorator x:Name="PART_Indicator" HorizontalAlignment="Left">
-                                                            <Rectangle Fill="{TemplateBinding Foreground}"/>
-                                                        </Decorator>
-                                                    </Grid>
-                                                </ControlTemplate>
-                                            </ProgressBar.Template>
-                                        </ProgressBar>
-                                    </Grid>
-                                </Border>
-
-                                <DataTemplate.Triggers>
-                                    <Trigger SourceName="ItemCard" Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="GearBtn" Property="Visibility" Value="Visible"/>
-                                        <Setter TargetName="ItemCard" Property="BorderBrush" Value="#88FFE81F"/>
-                                    </Trigger>
-                                    <DataTrigger Binding="{Binding IsOnCooldown}" Value="True">
-                                        <Setter TargetName="CooldownLabel" Property="Visibility" Value="Visible"/>
-                                        <Setter TargetName="ItemCard" Property="Opacity" Value="0.62"/>
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding IsCandidate}" Value="False">
-                                        <Setter TargetName="ItemCard" Property="Opacity" Value="0.28"/>
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding HasDeployTime}" Value="True">
-                                        <Setter TargetName="TimeBadge" Property="Visibility" Value="Visible"/>
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding IsActivated}" Value="True">
-                                        <Setter TargetName="ItemCard" Property="Background" Value="#34FFE81F"/>
-                                        <Setter TargetName="ItemCard" Property="BorderBrush" Value="#FFE81F"/>
-                                        <Setter TargetName="AccentBar" Property="Fill" Value="#FFE81F"/>
-                                        <Setter TargetName="ComboProgressBar" Property="Foreground" Value="#FFE81F"/>
-                                    </DataTrigger>
-                                </DataTemplate.Triggers>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </ScrollViewer>
-
-                <!-- 拖入悬停遮罩 -->
-                <Border x:Name="DropOverlay"
-                        Visibility="Collapsed"
-                        Background="#D810141B"
-                        BorderBrush="#FFE81F"
-                        BorderThickness="2"
-                        CornerRadius="2"
-                        Padding="12">
-                    <TextBlock Text="▼ 松开以收纳快捷方式 ▼"
-                               Foreground="#FFE81F"
-                               FontSize="14"
-                               FontWeight="Bold"
-                               HorizontalAlignment="Center"
-                               VerticalAlignment="Center"/>
-                </Border>
-            </Grid>
-
-            <!-- 底部信息栏 -->
-            <Border Grid.Row="4"
-                    Background="#CC0C0F14"
-                    BorderBrush="#22FFE81F"
-                    BorderThickness="0,1,0,0"
-                    Padding="10,4">
-                <DockPanel>
-                    <TextBlock x:Name="FooterCountText"
-                               DockPanel.Dock="Left"
-                               Text="已收纳 0 项 · 关闭自动返还"
-                               Foreground="#7A8596"
-                               FontSize="10.5"/>
-                    <TextBlock x:Name="FooterModeText"
-                               DockPanel.Dock="Right"
-                               Text="右键单项可管理"
-                               Foreground="#647080"
-                               FontSize="10.5"
-                               HorizontalAlignment="Right"/>
-                </DockPanel>
-            </Border>
-
-            <!-- 关闭恢复遮罩：界面压暗并显示动态省略号提示 -->
-            <Border x:Name="ClosingOverlay"
-                    Grid.Row="0"
-                    Grid.RowSpan="5"
-                    Visibility="Collapsed"
-                    Background="#E4090C12"
-                    CornerRadius="2"
-                    Padding="18">
-                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <TextBlock x:Name="ClosingTitleText"
-                               Text="正在恢复超级图标，坚持住..."
-                               Foreground="#FFE81F"
-                               FontSize="13.5"
-                               FontWeight="Bold"
-                               HorizontalAlignment="Center"/>
-                    <TextBlock x:Name="ClosingProgressText"
-                               Text="正在安全还原桌面快捷方式"
-                               Foreground="#B0BAC8"
-                               FontFamily="Consolas"
-                               FontSize="11"
-                               Margin="0,6,0,0"
-                               HorizontalAlignment="Center"/>
+    <Grid x:Name="Hud" Width="398" Background="{x:Null}" TextOptions.TextFormattingMode="Ideal" TextElement.FontFamily="Microsoft YaHei UI, Segoe UI">
+        <Grid.LayoutTransform><ScaleTransform x:Name="HudZoom"/></Grid.LayoutTransform>
+        <Grid.ContextMenu><ContextMenu><MenuItem Header="新建卡片合集" Click="NewGroup_Click"/><MenuItem Header="配置" Click="Settings_Click"/></ContextMenu></Grid.ContextMenu>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <Grid x:Name="Header" HorizontalAlignment="Left" Height="46" Margin="2,1,0,10" Background="Transparent" MouseLeftButtonDown="Header_MouseLeftButtonDown" MouseMove="Header_MouseMove" MouseLeftButtonUp="Header_MouseLeftButtonUp" LostMouseCapture="Header_LostCapture" PreviewMouseRightButtonUp="Header_RightClick" ToolTip="点击展开/收起 · 拖动调整位置 · 右键打开配置">
+            <Grid.LayoutTransform><SkewTransform x:Name="HeaderCurve"/></Grid.LayoutTransform>
+            <Path x:Name="HeaderBracket" Stroke="#A8D6D7C8" StrokeThickness="1.5" Data="M 12,1 H 1 V 45 H 12"/>
+            <Path x:Name="HeaderChevron" Fill="#CCECECDD" Data="M 9,15 L 20,23 L 9,31 Z"/>
+            <Border x:Name="HeaderSurface" Margin="45,0,0,0" Background="#C435372E" Padding="12,0,15,0">
+                <StackPanel Orientation="Horizontal">
+                    <Grid Width="25" Height="25" Margin="0,0,12,0">
+                        <Path Stroke="#FFFEEE" StrokeThickness="3" Data="M 10,3 A 10,10 0 0 0 4,18 M 15,3 A 10,10 0 0 1 21,18 M 7,21 Q 12.5,25 18,21"/>
+                        <Ellipse Width="10" Height="10" Fill="#FFFEEE"/>
+                    </Grid>
+                    <TextBlock Text="战略配备" Foreground="#FFFEEF" FontSize="23" VerticalAlignment="Center"/>
                 </StackPanel>
             </Border>
         </Grid>
-    </Border>
+        <Grid Grid.Row="1" x:Name="PanelViewport" ClipToBounds="True" Visibility="Collapsed">
+            <Grid x:Name="PanelMotion">
+                <Grid.RenderTransform><TranslateTransform x:Name="PanelSlide"/></Grid.RenderTransform>
+                <Grid x:Name="PanelHost" Width="395" HorizontalAlignment="Left" Margin="2,0,1,0">
+                    <Grid.LayoutTransform><SkewTransform x:Name="PanelCurve"/></Grid.LayoutTransform>
+                    <Border x:Name="PanelBracket" BorderBrush="#9AD3D4C8" BorderThickness="1.4,1.4,0,1.4" Width="12" HorizontalAlignment="Left"/>
+                    <Grid x:Name="PanelSurface" Background="{DynamicResource Glass}" Margin="45,0,0,0">
+                        <Border x:Name="EmptyStatePanel" Padding="16,20"><StackPanel>
+                            <TextBlock Text="拖入快捷方式" Foreground="#FFFDEB" FontSize="19"/>
+                            <TextBlock Text="右键此处新建合集 · 右键标题打开配置" Foreground="#D0D1C1" Margin="0,6,0,0" FontSize="13"/>
+                        </StackPanel></Border>
+                        <ScrollViewer x:Name="ListScrollViewer" VerticalScrollBarVisibility="Auto" MaxHeight="572" DragEnter="List_DragOver" DragOver="List_DragOver" DragLeave="List_DragLeave" Drop="List_Drop">
+                            <ItemsControl x:Name="StratagemList" Margin="0,6,0,6" MouseMove="List_MouseMove" MouseLeftButtonUp="List_MouseUp" LostMouseCapture="List_LostCapture">
+                                <ItemsControl.ItemTemplate><DataTemplate DataType="{x:Type models:StratagemItemViewModel}">
+                                    <Border x:Name="ItemCard" MouseLeftButtonDown="Card_MouseDown" Tag="{Binding}" Background="Transparent" Height="68" Padding="12,0,7,0">
+                                        <Border.ContextMenu><ContextMenu Opened="CardMenu_Opened" DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                            <MenuItem Header="编辑合集与成员" Click="EditGroup_Click"/>
+                                            <MenuItem Header="立即呼叫此应用" Click="MenuLaunch_Click"/>
+                                            <MenuItem Header="编辑战略配备命令" Click="MenuCustomSequence_Click"/>
+                                            <MenuItem Header="重新随机箭头序列" Click="MenuRegenerate_Click"/>
+                                            <Separator/><MenuItem Header="新建卡片合集" Click="NewGroup_Click"/>
+                                            <MenuItem Header="从列表移除（保留原文件）" Click="MenuRemoveOne_Click"/>
+                                        </ContextMenu></Border.ContextMenu>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="58"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                            <Border x:Name="Frame" Height="58" BorderThickness="3" BorderBrush="#D1C690" Background="#6749442A">
+                                                <Grid>
+                                                    <Path x:Name="Corners" Fill="#E4DDB0" Data="M2,2 H10 L2,10 Z M50,2 H42 L50,10 Z M2,50 H10 L2,42 Z M50,50 H42 L50,42 Z"/>
+                                                    <Image Source="{Binding Icon}" Width="37" Height="37" RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False"/>
+                                                    <Button x:Name="ExpandGroup" Style="{StaticResource Plain}" Visibility="Collapsed" Click="ExpandGroup_Click" ToolTip="展开或收起合集">
+                                                        <Grid Width="36" Height="34"><Path Fill="#FFF9DF" Data="M1,5 H14 L18,9 H35 V29 H1 Z"/><Path x:Name="Chevron" Fill="#474936" Data="M15,13 L23,19 L15,25 Z"/></Grid>
+                                                    </Button>
+                                                    <Viewbox IsHitTestVisible="False"><Grid Width="36" Height="36" ClipToBounds="True"><Path Data="{Binding CooldownOverlayGeometry}" Fill="#BF292C2A"/></Grid></Viewbox>
+                                                    <TextBlock x:Name="CooldownLabel" Visibility="Collapsed" Text="{Binding CooldownText}" Foreground="White" FontSize="15" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </Border>
+                                            <Border x:Name="CountBadge" Background="#EBEBD9" HorizontalAlignment="Right" VerticalAlignment="Bottom" Padding="4,0" Margin="0,0,-9,4" Visibility="Collapsed" IsHitTestVisible="False"><TextBlock Text="{Binding MemberCount}" FontSize="17" FontWeight="Bold" Foreground="#414335"/></Border>
+                                            <StackPanel Grid.Column="1" Margin="26,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock x:Name="CardName" Text="{Binding DisplayName}" ToolTip="{Binding DisplayName}" Foreground="#D6D6C6" TextTrimming="CharacterEllipsis" FontSize="21"/>
+                                                <TextBlock x:Name="ReadyStatus" Visibility="Collapsed" Text="{Binding StatusText}" Foreground="White" FontSize="16" Margin="0,3,0,0"/>
+                                                <ItemsControl x:Name="CommandArrows" ItemsSource="{Binding Arrows}" Margin="0,3,0,0"><ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl>
+                                            </StackPanel>
+                                            <Button Grid.Column="1" x:Name="EditCode" Style="{StaticResource Plain}" Visibility="Collapsed" Content="✎" FontSize="18" Width="28" Height="26" VerticalAlignment="Top" HorizontalAlignment="Right" Background="#EE343730" ToolTip="编辑战略配备命令" Click="EditSequenceBtn_Click"/>
+                                            <TextBlock Grid.Column="1" x:Name="TimeBadge" Visibility="Collapsed" Text="{Binding DeployTimeText}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="#E8E8D3" Foreground="#2D3028" Padding="4,1"/>
+                                        </Grid>
+                                    </Border>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding IsChild}" Value="True"><Setter TargetName="ItemCard" Property="Padding" Value="29,0,5,0"/><Setter TargetName="Frame" Property="BorderBrush" Value="#96C8C9"/><Setter TargetName="Frame" Property="Background" Value="#66304446"/><Setter TargetName="Corners" Property="Fill" Value="#ACDEDF"/></DataTrigger>
+                                        <DataTrigger Binding="{Binding IsGroup}" Value="True"><Setter TargetName="ExpandGroup" Property="Visibility" Value="Visible"/><Setter TargetName="CountBadge" Property="Visibility" Value="Visible"/><Setter TargetName="Frame" Property="BorderBrush" Value="#ED927F"/><Setter TargetName="Frame" Property="Background" Value="#77552920"/><Setter TargetName="Corners" Property="Fill" Value="#E99983"/></DataTrigger>
+                                        <DataTrigger Binding="{Binding Expanded}" Value="True"><Setter TargetName="Chevron" Property="Data" Value="M11,16 H25 L18,24 Z"/></DataTrigger>
+                                        <Trigger SourceName="ItemCard" Property="IsMouseOver" Value="True"><Setter TargetName="ItemCard" Property="Background" Value="#22FFFDE5"/><Setter TargetName="EditCode" Property="Visibility" Value="Visible"/><Setter TargetName="CardName" Property="Margin" Value="0,0,27,0"/></Trigger>
+                                        <DataTrigger Binding="{Binding IsOnCooldown}" Value="True"><Setter TargetName="CooldownLabel" Property="Visibility" Value="Visible"/></DataTrigger>
+                                        <DataTrigger Binding="{Binding IsCandidate}" Value="False"><Setter TargetName="ItemCard" Property="Opacity" Value="0.35"/></DataTrigger>
+                                        <DataTrigger Binding="{Binding HasDeployTime}" Value="True"><Setter TargetName="TimeBadge" Property="Visibility" Value="Visible"/></DataTrigger>
+                                        <DataTrigger Binding="{Binding IsActivated}" Value="True"><Setter TargetName="CommandArrows" Property="Visibility" Value="Collapsed"/><Setter TargetName="ReadyStatus" Property="Visibility" Value="Visible"/><Setter TargetName="CardName" Property="Foreground" Value="White"/><Setter TargetName="Frame" Property="BorderBrush" Value="#FFEC5D"/></DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate></ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                        <Border x:Name="InsertLine" Height="3" Background="#FFE81F" VerticalAlignment="Top" IsHitTestVisible="False" Visibility="Collapsed"/>
+                        <Border x:Name="DropOverlay" IsHitTestVisible="False" VerticalAlignment="Top" Visibility="Collapsed" Background="#EB282C27" BorderBrush="#FFE81F" BorderThickness="2" Padding="6,0">
+                            <TextBlock x:Name="DropHint" TextTrimming="CharacterEllipsis" Foreground="#FFE81F" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </Grid>
+        </Grid>
+            </Grid>
+        </Grid>
+        <Border x:Name="CtrlBanner" Grid.Row="2" Visibility="Collapsed" Background="#DE292C26" Margin="47,6,1,0" Padding="9,5"><TextBlock x:Name="CtrlBannerText" TextTrimming="CharacterEllipsis" Foreground="#FFFADB" FontSize="13"/></Border>
+    </Grid>
 </Window>
