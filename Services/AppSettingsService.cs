@@ -18,6 +18,7 @@ public sealed class AppSettingsData
     public List<ProgramRule> Blocklist { get; set; } = [];
     public bool AlwaysOnTop { get; set; }
     public bool GlobalWasd { get; set; }
+    public bool KeepIconsWhenCollapsed { get; set; }
     public bool HasSeenWelcomeGuide { get; set; }
 }
 

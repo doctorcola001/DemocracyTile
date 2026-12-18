@@ -7,17 +7,121 @@ namespace DemocracyCT;
 
 public partial class MainWindow
 {
+    private const double ExpandedPanelWidth = 395;
+    private const double CompactPanelWidth = 128;
+
+    public static readonly DependencyProperty IsCompactIconsOnlyProperty = DependencyProperty.Register(
+        nameof(IsCompactIconsOnly),
+        typeof(bool),
+        typeof(MainWindow),
+        new PropertyMetadata(false));
+
+    public bool IsCompactIconsOnly
+    {
+        get => (bool)GetValue(IsCompactIconsOnlyProperty);
+        set => SetValue(IsCompactIconsOnlyProperty, value);
+    }
+
     private bool _panelManuallyExpanded;
     private bool _panelOpen;
     private int _panelAnimationVersion;
     private System.Windows.Point? _headerPress;
 
-    private void UpdatePanelVisibility()
+    private void SyncPanelCollapseMode()
     {
         bool open = _isCtrlActive || _panelManuallyExpanded;
-        if (open == _panelOpen) return;
+        bool compactMode = !open && _settings.Data.KeepIconsWhenCollapsed && _items.Count > 0;
+
+        if (compactMode)
+        {
+            StopPanelAnimation();
+            _panelOpen = false;
+            IsCompactIconsOnly = true;
+            PanelHost.Width = CompactPanelWidth;
+            PanelSlide.X = 0;
+            PanelSlide.Y = 0;
+            PanelMotion.Opacity = 1;
+            PanelMotion.IsHitTestVisible = true;
+            if (PanelViewport.Visibility != Visibility.Visible)
+            {
+                RefreshCards();
+                PanelViewport.Visibility = Visibility.Visible;
+            }
+            return;
+        }
+
+        IsCompactIconsOnly = false;
+        PanelHost.Width = ExpandedPanelWidth;
+        UpdatePanelVisibility(force: true);
+    }
+
+    private void UpdatePanelVisibility(bool force = false)
+    {
+        bool open = _isCtrlActive || _panelManuallyExpanded;
+
+        // 保留图标方框模式：使用与整行收起一致的 180ms CubicEase 平滑宽度伸缩动效
+        if (_settings.Data.KeepIconsWhenCollapsed && _items.Count > 0)
+        {
+            if (!force && open == _panelOpen && PanelViewport.Visibility == Visibility.Visible)
+            {
+                return;
+            }
+
+            _panelOpen = open;
+            int version = ++_panelAnimationVersion;
+
+            PanelSlide.BeginAnimation(TranslateTransform.XProperty, null);
+            PanelSlide.BeginAnimation(TranslateTransform.YProperty, null);
+            PanelMotion.BeginAnimation(OpacityProperty, null);
+            PanelSlide.X = 0;
+            PanelSlide.Y = 0;
+            PanelMotion.Opacity = 1;
+            PanelMotion.IsHitTestVisible = true;
+
+            if (PanelViewport.Visibility != Visibility.Visible)
+            {
+                RefreshCards();
+                PanelViewport.Visibility = Visibility.Visible;
+                UpdateLayout();
+            }
+
+            // 展开时先显示名称与箭头，再平滑拉宽面板；半收起时先平滑缩窄，完成后再切为纯图标状态
+            if (open)
+            {
+                IsCompactIconsOnly = false;
+            }
+
+            double fromWidth = PanelHost.ActualWidth > 0 ? PanelHost.ActualWidth : (open ? CompactPanelWidth : ExpandedPanelWidth);
+            double toWidth = open ? ExpandedPanelWidth : CompactPanelWidth;
+
+            PanelHost.BeginAnimation(FrameworkElement.WidthProperty, null);
+            PanelHost.Width = toWidth;
+
+            var widthAnim = new DoubleAnimation(fromWidth, toWidth, TimeSpan.FromMilliseconds(180))
+            {
+                EasingFunction = new CubicEase { EasingMode = open ? EasingMode.EaseOut : EasingMode.EaseIn },
+                FillBehavior = FillBehavior.Stop
+            };
+            widthAnim.Completed += (_, _) =>
+            {
+                if (_isClosing || version != _panelAnimationVersion) return;
+                if (!open)
+                {
+                    IsCompactIconsOnly = true;
+                }
+            };
+            PanelHost.BeginAnimation(FrameworkElement.WidthProperty, widthAnim);
+            return;
+        }
+
+        // 整行收起模式：平滑左滑展开/隐藏
+        PanelHost.BeginAnimation(FrameworkElement.WidthProperty, null);
+        IsCompactIconsOnly = false;
+        PanelHost.Width = ExpandedPanelWidth;
+
+        if (!force && open == _panelOpen) return;
         _panelOpen = open;
-        int version = ++_panelAnimationVersion;
+        int slideVersion = ++_panelAnimationVersion;
         const double offset = -420;
         double slope = Math.Tan(PanelCurve.AngleY * Math.PI / 180);
         bool wasCollapsed = PanelViewport.Visibility != Visibility.Visible;
@@ -25,7 +129,6 @@ public partial class MainWindow
         {
             RefreshCards();
             PanelViewport.Visibility = Visibility.Visible;
-            // Allocate the expanded transparent window before sliding its contents into view.
             UpdateLayout();
         }
         double fromX = wasCollapsed ? offset : PanelSlide.X;
@@ -35,8 +138,6 @@ public partial class MainWindow
         double toY = open ? 0 : offset * slope;
         double toOpacity = open ? 1 : 0;
 
-        // Snapshot before removing old clocks. Final base values make the panel visible even
-        // after animation clocks expire; rapid toggles start at the current visual position.
         PanelSlide.BeginAnimation(TranslateTransform.XProperty, null);
         PanelSlide.BeginAnimation(TranslateTransform.YProperty, null);
         PanelMotion.BeginAnimation(OpacityProperty, null);
@@ -54,7 +155,7 @@ public partial class MainWindow
         var x = Slide(fromX, toX);
         x.Completed += (_, _) =>
         {
-            if (_isClosing || version != _panelAnimationVersion) return;
+            if (_isClosing || slideVersion != _panelAnimationVersion) return;
             if (!open)
             {
                 PanelViewport.Visibility = Visibility.Collapsed;
@@ -69,6 +170,7 @@ public partial class MainWindow
     private void StopPanelAnimation()
     {
         ++_panelAnimationVersion;
+        PanelHost.BeginAnimation(FrameworkElement.WidthProperty, null);
         PanelSlide.BeginAnimation(TranslateTransform.XProperty, null);
         PanelSlide.BeginAnimation(TranslateTransform.YProperty, null);
         PanelMotion.BeginAnimation(OpacityProperty, null);
@@ -109,5 +211,4 @@ public partial class MainWindow
     }
 
     private void Header_LostCapture(object sender, System.Windows.Input.MouseEventArgs e) => _headerPress = null;
-
 }

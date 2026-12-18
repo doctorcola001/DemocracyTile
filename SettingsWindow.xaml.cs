@@ -90,6 +90,7 @@ public partial class SettingsWindow : Window
         Wasd.IsChecked = settings.Data.GlobalWasd;
         Sound.IsChecked = settings.Data.Sound;
         PinWindow.IsChecked = settings.Data.AlwaysOnTop;
+        KeepIcons.IsChecked = settings.Data.KeepIconsWhenCollapsed;
         using var key = Registry.CurrentUser.OpenSubKey(Run);
         _registered = string.Equals(key?.GetValue(NameInRun) as string, Command, StringComparison.OrdinalIgnoreCase);
         Startup.IsChecked = _registered;
@@ -138,7 +139,7 @@ public partial class SettingsWindow : Window
     private void Save_Click(object sender, RoutedEventArgs e)
     {
         var data = _settings.Data;
-        var old = (data.Trigger, data.GlobalWasd, data.Sound, data.AlwaysOnTop, data.ClickThrough, data.HudScale, data.Curvature, data.Blocklist, data.HudGray, data.HudOpacity, data.HudFrost);
+        var old = (data.Trigger, data.GlobalWasd, data.Sound, data.AlwaysOnTop, data.ClickThrough, data.KeepIconsWhenCollapsed, data.HudScale, data.Curvature, data.Blocklist, data.HudGray, data.HudOpacity, data.HudFrost);
         try
         {
             if (Startup.IsChecked != _registered)
@@ -152,6 +153,7 @@ public partial class SettingsWindow : Window
             data.Sound = Sound.IsChecked == true;
             data.AlwaysOnTop = PinWindow.IsChecked == true;
             data.ClickThrough = Through.IsChecked == true;
+            data.KeepIconsWhenCollapsed = KeepIcons.IsChecked == true;
             data.HudScale = Zoom.Value / 100;
             data.Curvature = Curve.Value;
             data.HudGray = Gray.Value / 100;
@@ -163,7 +165,7 @@ public partial class SettingsWindow : Window
         }
         catch (Exception ex)
         {
-            (data.Trigger, data.GlobalWasd, data.Sound, data.AlwaysOnTop, data.ClickThrough, data.HudScale, data.Curvature, data.Blocklist, data.HudGray, data.HudOpacity, data.HudFrost) = old;
+            (data.Trigger, data.GlobalWasd, data.Sound, data.AlwaysOnTop, data.ClickThrough, data.KeepIconsWhenCollapsed, data.HudScale, data.Curvature, data.Blocklist, data.HudGray, data.HudOpacity, data.HudFrost) = old;
             System.Windows.MessageBox.Show(this, ex.Message, "设置未完全保存");
         }
     }

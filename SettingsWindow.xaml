@@ -20,6 +20,7 @@
             <DockPanel Margin="0,10,0,0"><TextBlock Text="柔光质感" Width="100"/><TextBlock DockPanel.Dock="Right" Width="63" TextAlignment="Right" Text="{Binding ElementName=Frost, Path=Value, StringFormat={}{0:0}%}"/><Slider x:Name="Frost" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"/></DockPanel>
             <TextBlock Text="灰度：黑 → 白。不透明度仅影响局部背景，文字与图标保持清晰。当前为透明兼容材质，柔光只调节表面质感，不模糊桌面；外围保持透明。" TextWrapping="Wrap" FontSize="12" Foreground="#C2C4B9" Margin="0,8,0,0"/>
             <UniformGrid Columns="2"><CheckBox x:Name="PinWindow" Content="始终置顶"/><CheckBox x:Name="Through" Content="鼠标穿透（托盘恢复）"/></UniformGrid>
+            <CheckBox x:Name="KeepIcons" Content="收起时保留图标方框（不勾选则整行收起）"/>
             <TextBlock Text="呼叫与启动" Style="{StaticResource Section}"/>
             <DockPanel><TextBlock Text="呼叫键" VerticalAlignment="Center" Width="90"/><Button DockPanel.Dock="Right" Content="恢复默认" Click="Reset_Click" Margin="8,0,0,0"/><Button x:Name="Trigger" Click="Record_Click" Background="#FFE81F" FontWeight="Bold"/></DockPanel>
             <TextBlock Text="点击后按键盘键，Esc 取消。方向键和 WASD 保留给指令输入。" FontSize="12" Foreground="#C2C4B9" Margin="0,7,0,3"/>

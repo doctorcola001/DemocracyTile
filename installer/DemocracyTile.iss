@@ -2,7 +2,7 @@
 
 #define MyAppName "DemocracyTile"
 #define MyAppDisplayName "DemocracyTile (民主磁贴)"
-#define MyAppVersion "1.2.0"
+#define MyAppVersion "2.0.0"
 #define MyAppPublisher "Super Earth Community"
 #define MyAppExeName "DemocracyTile.exe"
 
@@ -36,7 +36,7 @@ Name: "desktopicon"; Description: "创建桌面快捷方式 (Create a desktop sh
 
 [Files]
 Source: "..\publish\DemocracyTile-Portable\DemocracyTile.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\publish\DemocracyTile-Portable\*.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\publish\DemocracyTile-Portable\*.dll"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "..\publish\DemocracyTile-Portable\Sounds\*"; DestDir: "{app}\Sounds"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion

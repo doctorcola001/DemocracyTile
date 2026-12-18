@@ -9,6 +9,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using DemocracyCT.Models;
 using DemocracyCT.Services;
+using Microsoft.Win32;
 using Forms = System.Windows.Forms;
 
 namespace DemocracyCT;
@@ -40,6 +41,8 @@ public partial class MainWindow : Window
     private bool _hasShownMinimizeTip;
     private int _autoHideVersion;
     private bool _isClosing;
+    private bool _isRestoringAsync;
+    private bool _restoreCompleted;
     private bool _isEditingSequence;
     private bool _globalWasdLocked;
     private long _lastDeployTick;
@@ -68,6 +71,8 @@ public partial class MainWindow : Window
             UpdateBannerVisual();
         };
 
+        SystemEvents.SessionEnding += OnSessionEnding;
+        AppDomain.CurrentDomain.ProcessExit += OnProcessExit;
     }
 
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -79,7 +84,7 @@ public partial class MainWindow : Window
 
         _keyboardHook = new GlobalKeyboardHook(
             canUseWasd: CanUseWasd,
-            hasStratagems: () => !_isEditingSequence && _items.Count > 0);
+            hasStratagems: () => !_isEditingSequence && !_isRestoringAsync && _items.Count > 0);
         _keyboardHook.IsBlocked = () => _isEditingSequence || (_programFilter?.IsBlocked() ?? false);
         _keyboardHook.Cancelled += CancelCall;
         _suppressionTimer.Tick += (_, _) => _keyboardHook?.CheckSuppression();
@@ -246,7 +251,7 @@ public partial class MainWindow : Window
         var guideItem = new Forms.ToolStripMenuItem("? 查看功能介绍");
         guideItem.Click += (_, _) => Dispatcher.Invoke(() => ShowWelcomeGuide(isManualOpen: true));
 
-        var exitItem = new Forms.ToolStripMenuItem("退出民主磁贴");
+        var exitItem = new Forms.ToolStripMenuItem("关闭并返还所有快捷方式");
         exitItem.Click += (_, _) => Dispatcher.Invoke(Close);
 
         menu.Items.Add(showItem);
@@ -711,19 +716,38 @@ public partial class MainWindow : Window
     private void Window_DragOver(object sender, System.Windows.DragEventArgs e)
     {
         bool files = e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop);
-        e.Effects = files ? System.Windows.DragDropEffects.Copy : System.Windows.DragDropEffects.None;
-        DropOverlay.Visibility = files && DropGroup(e) != null ? Visibility.Visible : Visibility.Collapsed;
+        e.Effects = files ? System.Windows.DragDropEffects.Move : System.Windows.DragDropEffects.None;
+        if (files)
+        {
+            // 如果当前面板收起，拖入文件悬停时自动展开，避免用户以为不支持拖入
+            if (!_panelOpen)
+            {
+                _panelManuallyExpanded = true;
+                UpdatePanelVisibility();
+            }
+
+            bool onGroup = DropGroup(e) != null;
+            DropOverlay.Visibility = onGroup ? Visibility.Visible : Visibility.Collapsed;
+            FileDropOverlay.Visibility = onGroup ? Visibility.Collapsed : Visibility.Visible;
+        }
+        else
+        {
+            DropOverlay.Visibility = Visibility.Collapsed;
+            FileDropOverlay.Visibility = Visibility.Collapsed;
+        }
         e.Handled = true;
     }
 
     private void Window_DragLeave(object sender, System.Windows.DragEventArgs e)
     {
         DropOverlay.Visibility = Visibility.Collapsed;
+        FileDropOverlay.Visibility = Visibility.Collapsed;
     }
 
     private void Window_Drop(object sender, System.Windows.DragEventArgs e)
     {
         DropOverlay.Visibility = Visibility.Collapsed;
+        FileDropOverlay.Visibility = Visibility.Collapsed;
 
         if (!e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop))
         {
@@ -776,8 +800,7 @@ public partial class MainWindow : Window
                 {
                     var card = _items[^1];
                     _items.RemoveAt(_items.Count - 1);
-                    try { _vault.RemoveBackup(card.ToRecord()); }
-                    catch (Exception ex) { ShowTemporaryBanner(ex.Message, true); }
+                    _vault.RestoreRecord(card.ToRecord(), out _, restoreDesktopPosition: true);
                 }
                 return;
             }
@@ -806,19 +829,21 @@ public partial class MainWindow : Window
         }
     }
 
-    private void RemoveSingleItem(StratagemItemViewModel item)
+    private async void RemoveSingleItem(StratagemItemViewModel item)
     {
-        int index = _items.IndexOf(item);
-        _items.Remove(item);
-        if (!PersistCurrentRecords())
+        var rec = item.ToRecord();
+        bool ok = await Task.Run(() => _vault.RestoreRecord(rec, out _, restoreDesktopPosition: true));
+        if (!ok)
         {
-            _items.Insert(index, item);
+            ShowTemporaryBanner($"返还「{item.DisplayName}」失败，请检查文件权限。", true);
             return;
         }
+
+        int index = _items.IndexOf(item);
+        if (index >= 0) _items.RemoveAt(index);
         if (_armedStratagem == item) _armedStratagem = null;
+        PersistCurrentRecords();
         RefreshLayoutState();
-        try { _vault.RemoveBackup(item.ToRecord()); }
-        catch (Exception ex) { ShowTemporaryBanner("副本清理失败：" + ex.Message, true); }
         _sound.PlayDock();
     }
 
@@ -832,6 +857,7 @@ public partial class MainWindow : Window
         bool hasItems = _items.Count > 0;
         EmptyStatePanel.Visibility = hasItems ? Visibility.Collapsed : Visibility.Visible;
         ListScrollViewer.Visibility = hasItems ? Visibility.Visible : Visibility.Collapsed;
+        SyncPanelCollapseMode();
         UpdateBannerVisual();
     }
 
@@ -1019,6 +1045,7 @@ public partial class MainWindow : Window
         _programFilter = new ProgramFilter(data.Blocklist ?? []);
         ApplyHudAppearance(data.HudScale, data.Curvature, data.HudGray, data.HudOpacity, data.HudFrost);
         ToggleClickThrough(data.ClickThrough);
+        SyncPanelCollapseMode();
         UpdateBannerVisual();
     }
 
@@ -1180,9 +1207,129 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(CancelEventArgs e)
     {
+        bool hasShortcuts = _items.Any(i => !i.IsGroup);
+        if (!_restoreCompleted && hasShortcuts)
+        {
+            e.Cancel = true;
+            if (!_isRestoringAsync)
+            {
+                BeginGracefulClosingRestore();
+            }
+            return;
+        }
+
         base.OnClosing(e);
         if (e.Cancel) return;
         _isClosing = true;
+        CleanupResources();
+    }
+
+    private async void BeginGracefulClosingRestore()
+    {
+        _isRestoringAsync = true;
+        StopPanelAnimation();
+        _cooldownTimer.Stop();
+        _suppressionTimer.Stop();
+        _keyboardHook?.Dispose();
+        _keyboardHook = null;
+
+        // 若处于最小化或鼠标穿透模式，先恢复可见以展示“正在恢复超级图标，坚持住...”
+        _isMinimizedToTray = false;
+        if (Visibility != Visibility.Visible) Show();
+        if (_isClickThrough) ToggleClickThrough(false);
+        if (!_panelOpen)
+        {
+            _panelManuallyExpanded = true;
+            UpdatePanelVisibility();
+        }
+
+        ClosingOverlay.Visibility = Visibility.Visible;
+        var shortcuts = _items.Where(i => !i.IsGroup).Select(i => i.ToRecord()).ToList();
+        var groupsOnly = _items.Where(i => i.IsGroup).Select(i => i.ToRecord()).ToList();
+        int total = shortcuts.Count;
+        ClosingProgressText.Text = $"准备恢复 {total} 个超级图标";
+
+        int dotStep = 0;
+        var dotTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(260) };
+        dotTimer.Tick += (_, _) =>
+        {
+            dotStep = (dotStep % 3) + 1;
+            ClosingTitleText.Text = "正在恢复超级图标，坚持住" + new string('.', dotStep);
+        };
+        dotTimer.Start();
+
+        var remaining = new List<StratagemRecord>();
+        var restoredForPosition = new List<StratagemRecord>();
+        await Task.Run(() =>
+        {
+            for (int idx = 0; idx < shortcuts.Count; idx++)
+            {
+                var rec = shortcuts[idx];
+                Dispatcher.Invoke(() =>
+                {
+                    ClosingProgressText.Text = $"正在恢复 ({idx + 1}/{total})：{rec.DisplayName}";
+                });
+
+                if (_vault.RestoreRecord(rec, out _, restoreDesktopPosition: false))
+                {
+                    if (rec.HasDesktopPosition) restoredForPosition.Add(rec);
+                }
+                else
+                {
+                    remaining.Add(rec);
+                }
+            }
+
+            if (restoredForPosition.Count > 0)
+            {
+                Dispatcher.Invoke(() =>
+                {
+                    ClosingProgressText.Text = $"正在将 {restoredForPosition.Count} 个图标精准归位...";
+                });
+
+                foreach (var rec in restoredForPosition)
+                {
+                    _vault.RestoreDesktopPositionOnly(rec);
+                }
+            }
+
+            // 仅保留未能恢复的快捷方式及用户创建的合集壳（下次打开依然保留合集分组）
+            var toSave = new List<StratagemRecord>();
+            toSave.AddRange(groupsOnly);
+            toSave.AddRange(remaining);
+            _vault.SaveRecords(toSave);
+        });
+
+        dotTimer.Stop();
+        _restoreCompleted = true;
+        _isRestoringAsync = false;
+        Close();
+    }
+
+    private void OnSessionEnding(object sender, SessionEndingEventArgs e)
+    {
+        if (!_restoreCompleted)
+        {
+            _vault.RestoreAll(_items.Select(i => i.ToRecord()));
+            _restoreCompleted = true;
+        }
+        CleanupResources();
+    }
+
+    private void OnProcessExit(object? sender, EventArgs e)
+    {
+        if (!_isClosing && !_restoreCompleted)
+        {
+            _vault.RestoreAll(_items.Select(i => i.ToRecord()));
+            _restoreCompleted = true;
+        }
+    }
+
+    private void CleanupResources()
+    {
+        SystemEvents.SessionEnding -= OnSessionEnding;
+        AppDomain.CurrentDomain.ProcessExit -= OnProcessExit;
+
         StopPanelAnimation();
         _cooldownTimer.Stop();
         _suppressionTimer.Stop();
@@ -1203,6 +1350,5 @@ public partial class MainWindow : Window
             _trayIcon.Dispose();
             _trayIcon = null;
         }
-
     }
 }

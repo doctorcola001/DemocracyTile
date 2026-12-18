@@ -77,11 +77,11 @@
             <StackPanel Margin="14,12,14,4">
                 <Border Style="{StaticResource GuideCard}">
                     <StackPanel>
-                        <TextBlock Text="1. 拖入保存 · 原文件保持不变"
+                        <TextBlock Text="1. 拖入收纳 · 关闭原位精准返还"
                                    Foreground="#FFE81F"
                                    FontWeight="Bold"
                                    FontSize="12"/>
-                        <TextBlock Text="拖入后路径和快捷方式副本保存在软件目录的 config 中，重启仍可使用。右键移除不会删除原文件。"
+                        <TextBlock Text="直接把桌面快捷方式（.lnk / .url）拖入磁贴，原图标自动原地隐藏；支持卡片拖动排序与合集收纳，卸载或关闭磁贴后自动精准归还到原桌面位置。"
                                    Foreground="#D4DCE8"
                                    FontSize="11.2"
                                    TextWrapping="Wrap"

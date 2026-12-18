@@ -66,6 +66,12 @@ public sealed class StratagemRecord
     public string? GroupId { get; set; }
     public string DisplayName { get; set; } = string.Empty;
     public string OriginalPath { get; set; } = string.Empty;
+    public string VaultFileName { get; set; } = string.Empty;
+    public bool UseHideMode { get; set; } = true;
+    public int OriginalAttributes { get; set; }
+    public bool HasDesktopPosition { get; set; }
+    public int DesktopX { get; set; }
+    public int DesktopY { get; set; }
     public int CooldownSeconds { get; set; }
     public List<StratagemDirection> Sequence { get; set; } = new();
 }
@@ -92,6 +98,12 @@ public sealed class StratagemItemViewModel : INotifyPropertyChanged
     public bool Expanded { get; set; }
     public string DisplayName { get; set; }
     public string OriginalPath { get; }
+    public string VaultFileName { get; }
+    public bool UseHideMode { get; }
+    public int OriginalAttributes { get; }
+    public bool HasDesktopPosition { get; }
+    public int DesktopX { get; }
+    public int DesktopY { get; }
 
     public int CooldownSeconds
     {
@@ -220,6 +232,12 @@ public sealed class StratagemItemViewModel : INotifyPropertyChanged
         GroupId = record.GroupId;
         DisplayName = record.DisplayName;
         OriginalPath = record.OriginalPath;
+        VaultFileName = record.VaultFileName;
+        UseHideMode = record.UseHideMode;
+        OriginalAttributes = record.OriginalAttributes;
+        HasDesktopPosition = record.HasDesktopPosition;
+        DesktopX = record.DesktopX;
+        DesktopY = record.DesktopY;
         _cooldownSeconds = Math.Clamp(record.CooldownSeconds, 0, 300);
         Sequence = new List<StratagemDirection>(record.Sequence);
         _icon = icon;
@@ -422,6 +440,12 @@ public sealed class StratagemItemViewModel : INotifyPropertyChanged
         GroupId = GroupId,
         DisplayName = DisplayName,
         OriginalPath = OriginalPath,
+        VaultFileName = VaultFileName,
+        UseHideMode = UseHideMode,
+        OriginalAttributes = OriginalAttributes,
+        HasDesktopPosition = HasDesktopPosition,
+        DesktopX = DesktopX,
+        DesktopY = DesktopY,
         CooldownSeconds = CooldownSeconds,
         Sequence = new List<StratagemDirection>(Sequence)
     };

@@ -9,7 +9,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>DemocracyTile</AssemblyName>
     <RootNamespace>DemocracyCT</RootNamespace>
-    <Version>2.0</Version>
+    <Version>2.0.0</Version>
     <ApplicationIcon>Assets\DemocracyTile.ico</ApplicationIcon>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>

@@ -45,7 +45,7 @@ public partial class MainWindow
         var commands = menu.Items.OfType<MenuItem>().ToArray();
         commands[0].Visibility = card.IsGroup ? Visibility.Visible : Visibility.Collapsed;
         commands[1].Visibility = card.IsGroup ? Visibility.Collapsed : Visibility.Visible;
-        commands[^1].Header = card.IsGroup ? "解散合集（保留卡片）" : "从列表移除（保留原文件）";
+        commands[^1].Header = card.IsGroup ? "解散合集（保留卡片）" : "卸载并原位返还快捷方式";
     }
 
     private void GroupMembers_Click(object sender, RoutedEventArgs e) => EditGroup((StratagemItemViewModel)((FrameworkElement)sender).DataContext);
